@@ -1,0 +1,97 @@
+{"time":"2026-04-26T13:29:01.493629839+08:00","level":"INFO","msg":"视频账号探测完成","audit_event":"video_account_probe_completed","account_id":"49315779-49ec-4767-8f62-81fdb73355be","account_pool":"ssoSuper","request_id":"video-probe-curlcffi-58f79875-bc5e-4e3b-a7e9-46864801bb11","auth_mode":"account","probe_method":"grok-web-curl-cffi","probe_method_error":false,"http_status":429,"video_capable":false,"video_suspect":true,"capability_failure":true,"applied":true,"error_summary":"app-chat failed: 429 | "}
+{"time":"2026-04-26T13:29:11.597385198+08:00","level":"INFO","msg":"视频账号探测完成","audit_event":"video_account_probe_completed","account_id":"129506da-87d2-43ee-9ba3-cb3f1b076fff","account_pool":"ssoSuper","request_id":"video-probe-curlcffi-b928cd77-dc7c-44eb-839f-220b9099c355","auth_mode":"account","probe_method":"grok-web-curl-cffi","probe_method_error":false,"http_status":429,"video_capable":false,"video_suspect":true,"capability_failure":true,"applied":true,"error_summary":"app-chat failed: 429 | "}
+{"time":"2026-04-26T13:29:20.745665876+08:00","level":"INFO","msg":"视频账号探测完成","audit_event":"video_account_probe_completed","account_id":"8381ef77-80b2-4489-8d73-839c6e8eb2ec","account_pool":"ssoSuper","request_id":"video-probe-curlcffi-1b83c0c8-7b54-478b-8547-c2888caaa1e8","auth_mode":"account","probe_method":"grok-web-curl-cffi","probe_method_error":false,"http_status":429,"video_capable":false,"video_suspect":true,"capability_failure":true,"applied":true,"error_summary":"app-chat failed: 429 | "}
+{"time":"2026-04-26T13:29:46.995897081+08:00","level":"INFO","msg":"视频账号探测完成","audit_event":"video_account_probe_completed","account_id":"a3604ac3-e2d3-4c7a-be35-174abd516c61","account_pool":"ssoSuper","request_id":"video-probe-curlcffi-c1131f97-8015-47cc-8b1d-c149313b6e8c","auth_mode":"account","probe_method":"grok-web-curl-cffi","probe_method_error":false,"http_status":200,"video_capable":true,"video_suspect":false,"capability_failure":false,"applied":true,"error_summary":""}
+{"time":"2026-04-26T13:30:11.4716392+08:00","level":"INFO","msg":"视频账号探测完成","audit_event":"video_account_probe_completed","account_id":"068dc11c-da77-45ab-92a7-85298bf2f15c","account_pool":"ssoSuper","request_id":"video-probe-curlcffi-d345883a-ac81-4831-864d-b64ab878fd9b","auth_mode":"account","probe_method":"grok-web-curl-cffi","probe_method_error":false,"http_status":200,"video_capable":true,"video_suspect":false,"capability_failure":false,"applied":true,"error_summary":""}
+{
+  "generated_at": "2026-04-26T13:30:11+08:00",
+  "apply": true,
+  "pool": "ssoSuper",
+  "limit": 0,
+  "auth_mode": "account",
+  "probe_method": "grok-web-curl-cffi",
+  "summary": {
+    "applied": 5,
+    "capable": 2,
+    "failed_unknown": 0,
+    "method_error": 0,
+    "skipped_apply": 0,
+    "suspect": 3,
+    "total": 5
+  },
+  "results": [
+    {
+      "account_id": "49315779-49ec-4767-8f62-81fdb73355be",
+      "name": "ssosuper-04-grok.juno_206360",
+      "pool": "ssoSuper",
+      "request_id": "video-probe-curlcffi-58f79875-bc5e-4e3b-a7e9-46864801bb11",
+      "http_status": 429,
+      "video_capable": false,
+      "video_suspect": true,
+      "capability_failure": true,
+      "probe_method": "grok-web-curl-cffi",
+      "probe_method_error": false,
+      "video_url_present": false,
+      "applied": true,
+      "error_summary": "app-chat failed: 429 | "
+    },
+    {
+      "account_id": "129506da-87d2-43ee-9ba3-cb3f1b076fff",
+      "name": "ssosuper-02-grok.conan_180496",
+      "pool": "ssoSuper",
+      "request_id": "video-probe-curlcffi-b928cd77-dc7c-44eb-839f-220b9099c355",
+      "http_status": 429,
+      "video_capable": false,
+      "video_suspect": true,
+      "capability_failure": true,
+      "probe_method": "grok-web-curl-cffi",
+      "probe_method_error": false,
+      "video_url_present": false,
+      "applied": true,
+      "error_summary": "app-chat failed: 429 | "
+    },
+    {
+      "account_id": "8381ef77-80b2-4489-8d73-839c6e8eb2ec",
+      "name": "ssosuper-03-grok.argus_949643",
+      "pool": "ssoSuper",
+      "request_id": "video-probe-curlcffi-1b83c0c8-7b54-478b-8547-c2888caaa1e8",
+      "http_status": 429,
+      "video_capable": false,
+      "video_suspect": true,
+      "capability_failure": true,
+      "probe_method": "grok-web-curl-cffi",
+      "probe_method_error": false,
+      "video_url_present": false,
+      "applied": true,
+      "error_summary": "app-chat failed: 429 | "
+    },
+    {
+      "account_id": "a3604ac3-e2d3-4c7a-be35-174abd516c61",
+      "name": "ssosuper-01-arshtierardi83",
+      "pool": "ssoSuper",
+      "request_id": "video-probe-curlcffi-c1131f97-8015-47cc-8b1d-c149313b6e8c",
+      "http_status": 200,
+      "video_capable": true,
+      "video_suspect": false,
+      "capability_failure": false,
+      "probe_method": "grok-web-curl-cffi",
+      "probe_method_error": false,
+      "video_url_present": true,
+      "applied": true
+    },
+    {
+      "account_id": "068dc11c-da77-45ab-92a7-85298bf2f15c",
+      "name": "ssosuper-05-gravoi.rokel62",
+      "pool": "ssoSuper",
+      "request_id": "video-probe-curlcffi-d345883a-ac81-4831-864d-b64ab878fd9b",
+      "http_status": 200,
+      "video_capable": true,
+      "video_suspect": false,
+      "capability_failure": false,
+      "probe_method": "grok-web-curl-cffi",
+      "probe_method_error": false,
+      "video_url_present": true,
+      "applied": true
+    }
+  ]
+}

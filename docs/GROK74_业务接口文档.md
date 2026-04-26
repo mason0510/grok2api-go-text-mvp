@@ -1,7 +1,7 @@
 # Grok74 业务接口文档
 
-测试日期：2026-04-12  
-文档版本：v1.0
+测试日期：2026-04-26
+文档版本：v1.1
 
 ## 1. 文档范围
 
@@ -39,7 +39,23 @@ https://grok74.tap365.org
 Authorization: Bearer <API_KEY>
 ```
 
-### 2.3 现网可见业务路径
+### 2.3 账号能力探测与对外业务回归的边界
+
+这里必须分清两条链路：
+
+| 场景 | 正确凭证 | 正确链路 | 能说明什么 |
+|---|---|---|---|
+| 单个 Grok 账号视频能力探测 | `account.access_token + account.proxy_url` | Grok Web reverse / curl_cffi | 判断该账号能否生成视频，可写回 `video_capable` / `video_suspect` |
+| 对外 API 网关回归 | `Authorization: Bearer <API_KEY>` | `https://grok74.tap365.org/v1/*` | 判断对外 OpenAI-compatible 网关是否可用 |
+
+重要口径：
+
+- **不能用 `<API_KEY>` 判断单个账号是否支持视频**；
+- **不能把账号 `access_token` 当成网关 Bearer 直接打 `/v1/videos`**；
+- 单账号视频能力必须用该账号自己的 `access_token + proxy_url`，并直连 Grok Web 视频链路；
+- `<API_KEY>` 只用于客户端对外调用和业务接口回归。
+
+### 2.4 现网可见业务路径
 
 本次从现网 `openapi.json` 实测得到以下业务接口：
 
@@ -88,6 +104,7 @@ Authorization: Bearer <API_KEY>
 | `401` | `invalid_api_key` | `authentication_error` | 传了错误 key | `Invalid authentication token` |
 | `400` | `missing` | `invalid_request_error` | `chat.completions` 缺少必填 `model` | `Field required` |
 | `400` | `model_not_found` | `invalid_request_error` | 模型不存在或无权限 | `The model \`not-exists-model\` does not exist or you do not have access to it.` |
+| `400` | `model_not_supported` | `invalid_request_error` | 图片生成使用了不支持的模型，例如 `grok-2-image` | `The model \`grok-imagine-1.0\` is required for image generation.` |
 | `422` | 无固定业务 code | FastAPI validation error | 请求体不符合 OpenAPI schema | 由 `detail[]` 给出字段级错误 |
 
 ### 4.1 无认证示例
@@ -187,7 +204,7 @@ curl -sS https://grok74.tap365.org/v1/models \
 }
 ```
 
-### 当前全量支持模型（2026-04-12 实测）
+### 当前全量支持模型（2026-04-26 回归）
 
 本次真实 `GET /v1/models` 共返回 **15** 个模型：
 
@@ -221,6 +238,11 @@ curl -sS https://grok74.tap365.org/v1/models \
 - 视频生成：`grok-imagine-1.0-video`
 
 后续如果线上模型有增减，以实时 `GET /v1/models` 返回为准。
+
+2026-04-26 业务回归证据：
+
+- `docs/evidence/20260426_gateway_models_after_token_proxy_probe.json`
+- 返回 `200`，模型总数 `15`，包含 `grok-imagine-1.0-video`。
 
 ## 6. 文本对话接口
 
@@ -460,9 +482,9 @@ curl -sS https://grok74.tap365.org/v1/images/generations \
 
 ### 注意
 
-2026-04-13 已补做一次真实图片生成验收，结论必须覆盖旧口径：
+2026-04-26 已重新做真实图片生成验收，结论必须覆盖旧口径：
 
-- 请求模型：`grok-imagine-1.0-fast`
+- 请求模型：`grok-2-image`
 - 真实返回：
 
 ```json
@@ -478,16 +500,18 @@ curl -sS https://grok74.tap365.org/v1/images/generations \
 
 也就是说：
 
-- **虽然 `/v1/models` 会列出 `grok-imagine-1.0-fast`**
+- **不要使用 `grok-2-image` 调当前 Grok74 图片生成**
 - **但当前 `/v1/images/generations` 真实业务接口不接受它**
 - **当前文生图实测可用模型是 `grok-imagine-1.0`**
 
 同轮实测：
 
 - `model=grok-imagine-1.0`
-- `response_format=b64_json`
 - `stream=false`
-- 真实返回成功，并已落盘图片产物
+- 真实返回 `200`，`data[0].url` 存在
+- 证据：
+  - `docs/evidence/20260426_gateway_image_after_token_proxy_probe.summary.json`
+  - `docs/evidence/20260426_gateway_image_grok_imagine_after_token_proxy_probe.summary.json`
 
 ## 7.2 `POST /v1/images/edits`
 
@@ -571,6 +595,36 @@ curl -sS https://grok74.tap365.org/v1/videos \
     "quality": "standard"
   }'
 ```
+
+### 2026-04-26 真实业务回归结果
+
+本轮回归使用对外网关 `<API_KEY>` 调用 `/v1/videos`，只验证客户端业务入口是否可用；单账号能力另见下方 token+proxy 探测。
+
+真实结果：
+
+```json
+{
+  "http_status": "200",
+  "data_len": 1,
+  "first_url_present": true,
+  "request_id": "693e61ce-23b5-4b59-874c-3d0d8c3676f7",
+  "error": null
+}
+```
+
+证据：
+
+- `docs/evidence/20260426_gateway_video_after_token_proxy_probe.summary.json`
+- 远端日志包含：
+  - `audit_event=grok_web_curlcffi_video_completed`
+  - `audit_event=video_generation_completed`
+  - `video_url_present=true`
+
+调度口径：
+
+- 视频生成只应选择 `video_capable=true AND video_suspect=false` 的账号；
+- `ssoSuper` 池不能天然等同于“视频可用池”；
+- 429、unsupported、quota 类返回应标记为 `video_suspect` 或临时隔离，避免继续参与视频调度。
 
 ## 8.2 `POST /v1/video/extend`
 
@@ -690,18 +744,33 @@ curl -O https://grok74.tap365.org/v1/files/video/example.mp4
 - 不要把后台看到的剩余额度直接当成计费结算依据
 - 业务侧更适合把它当“调度参考值”
 
-### 12.2 图片/视频接口本次未做真实生成验收
+### 12.2 2026-04-26 图片/视频真实生成验收
 
-本次文档中：
+本轮已完成真实业务回归，不再沿用“图片/视频未验收”的旧口径。
 
-- 文本接口：已真实调用成功
-- 图片/视频接口：主要依据现网 OpenAPI 与前台后台结构整理
-- 没有直接发起真实生成，避免无授权消耗线上号池
+已验收：
 
-如果你要补成完整交付版，下一轮建议继续加：
+| 对象 | 认证 | 结果 | 证据 |
+|---|---|---|---|
+| `GET /v1/models` | `<API_KEY>` | `200`，共 15 个模型，包含 `grok-imagine-1.0-video` | `docs/evidence/20260426_gateway_models_after_token_proxy_probe.json` |
+| `POST /v1/chat/completions` | `<API_KEY>` | `200`，返回文本 `grok74-text-ok-20260426-token-proxy` | `docs/evidence/20260426_gateway_chat_after_token_proxy_probe.summary.json` |
+| `POST /v1/images/generations`，`model=grok-2-image` | `<API_KEY>` | `400 model_not_supported` | `docs/evidence/20260426_gateway_image_after_token_proxy_probe.summary.json` |
+| `POST /v1/images/generations`，`model=grok-imagine-1.0` | `<API_KEY>` | `200`，`data[0].url` 存在 | `docs/evidence/20260426_gateway_image_grok_imagine_after_token_proxy_probe.summary.json` |
+| `POST /v1/videos`，`model=grok-imagine-1.0-video` | `<API_KEY>` | `200`，`data[0].url` 存在 | `docs/evidence/20260426_gateway_video_after_token_proxy_probe.summary.json` |
 
-- 图片生成真实成功样例
+账号视频能力探测：
+
+| 池 | 探测口径 | 总数 | 可视频 | 可疑/隔离 | 方法错误 |
+|---|---|---:|---:|---:|---:|
+| `ssoSuper` | `account.access_token + account.proxy_url`，`grok-web-curl-cffi` | 5 | 2 | 3 | 0 |
+
+账号探测证据：
+
+- `docs/evidence/20260426_direct_token_proxy_probe_apply_ssoSuper.json`
+- `docs/evidence/20260426_direct_token_proxy_probe_apply_ssoSuper.raw.log`
+
+未完成 / 待补：
+
 - 图片编辑真实成功样例
-- 视频生成真实成功样例
 - 视频延长真实成功样例
 - 各接口的流式 SSE 事件样例

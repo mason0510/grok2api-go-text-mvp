@@ -51,6 +51,10 @@ func (c *Client) Responses(ctx context.Context, accountID, accessToken string, p
 	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamResponsesPath, body, "application/json", requestID)
 }
 
+func (c *Client) Images(ctx context.Context, accountID, accessToken string, proxyURL *string, body []byte, requestID string) (*http.Response, error) {
+	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamImagesPath, body, "application/json", requestID)
+}
+
 func (c *Client) Videos(ctx context.Context, accountID, accessToken string, proxyURL *string, body []byte, requestID string) (*http.Response, error) {
 	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamVideosPath, body, "application/json", requestID)
 }

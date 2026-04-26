@@ -23,8 +23,11 @@ type Config struct {
 	UpstreamModelsPath    string
 	UpstreamChatPath      string
 	UpstreamResponsesPath string
+	UpstreamImagesPath    string
 	UpstreamVideosPath    string
 	UpstreamHealthPath    string
+	GrokWebVideoRunner    string
+	GrokWebVideoHelper    string
 	UpstreamTimeout       time.Duration
 	AllowedTextModels     []string
 	SchedulerEnabled      bool
@@ -47,8 +50,11 @@ func Load() (Config, error) {
 		UpstreamModelsPath:    getenv("UPSTREAM_MODELS_PATH", "/v1/models"),
 		UpstreamChatPath:      getenv("UPSTREAM_CHAT_COMPLETIONS_PATH", "/v1/chat/completions"),
 		UpstreamResponsesPath: getenv("UPSTREAM_RESPONSES_PATH", "/v1/responses"),
+		UpstreamImagesPath:    getenv("UPSTREAM_IMAGES_GENERATIONS_PATH", "/v1/images/generations"),
 		UpstreamVideosPath:    getenv("UPSTREAM_VIDEOS_PATH", "/v1/videos"),
 		UpstreamHealthPath:    getenv("UPSTREAM_HEALTH_PATH", "/v1/models"),
+		GrokWebVideoRunner:    getenv("GROK_WEB_VIDEO_HELPER_RUNNER", "scripts/run_curlcffi_helper_in_grok2api_container.sh"),
+		GrokWebVideoHelper:    getenv("GROK_WEB_VIDEO_HELPER_SCRIPT", "scripts/probe_grok_web_video_curlcffi.py"),
 		UpstreamTimeout:       getenvDuration("UPSTREAM_TIMEOUT", 90*time.Second),
 		AllowedTextModels:     splitCSV(getenv("ALLOWED_TEXT_MODELS", "")),
 		SchedulerEnabled:      getenvBool("SCHEDULER_ENABLED", true),

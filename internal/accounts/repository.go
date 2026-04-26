@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -350,6 +351,25 @@ func (r *Repository) UpdateVideoProbeResult(ctx context.Context, accountID strin
 		WHERE id = $1
 	`, accountID, result.Suspect, result.Error)
 	return err
+}
+
+func (r *Repository) ResetInvalidAuthVideoProbe(ctx context.Context, poolFilter string) (int64, error) {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE accounts
+		SET video_capable = false,
+		    video_suspect = false,
+		    video_checked_at = NULL,
+		    video_last_error = NULL,
+		    video_success_count = 0,
+		    video_fail_count = 0,
+		    updated_at = NOW()
+		WHERE ($1 = '' OR LOWER(COALESCE(pool, '')) = LOWER($1))
+		  AND LOWER(COALESCE(video_last_error, '')) LIKE '%invalid_api_key%'
+	`, strings.TrimSpace(poolFilter))
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (r *Repository) UpdateProbeResult(ctx context.Context, accountID string, result ProbeResult) error {

@@ -1,7 +1,7 @@
 # Grok Go MVP 视频模型部署回归测试日志
 
 测试日期：2026-04-26
-文档版本：v1.2
+文档版本：v1.3
 
 ## 1. 测试目标
 
@@ -558,4 +558,232 @@ docs/evidence/20260426_video_capable_accounts_state.json
 docs/evidence/20260426_video_capable_regression_models.json
 docs/evidence/20260426_video_capable_regression_video.json
 docs/evidence/20260426_video_capable_regression_logs.txt
+```
+
+## 16. 第五轮：纠正账号视频能力探测口径后的 token+proxy 回归
+
+测试日期：2026-04-26
+文档版本：v1.3
+
+### 16.1 本轮纠偏结论
+
+第 15 轮里的“用 `--auth-mode account` 直打 OpenAI-compatible `/v1/videos` 得到 `401 invalid_api_key`”不能代表单个 Grok Web 账号的视频能力。原因是：那条链路仍然把账号 token 当成网关 Bearer 使用，测到的是网关鉴权不接受该 token，而不是账号自身是否能在 Grok Web 生成视频。
+
+正确口径如下：
+
+```text
+账号能力探测：account.access_token + account.proxy_url
+  -> curl_cffi / Grok Web reverse
+  -> https://grok.com/rest/media/post/create
+  -> https://grok.com/rest/app-chat/conversations/new
+  -> 返回 videoUrl 才标 video_capable=true
+
+对外业务回归：Authorization: Bearer <74/grok2api-go-text-mvp/API_KEY>
+  -> POST /v1/videos
+  -> Go 网关内部只调度 video_capable=true AND video_suspect=false 的账号
+```
+
+因此：
+
+- `API_KEY` 只用于验证对外网关业务入口；
+- `API_KEY` 不能用于判定某个 `ssoSuper` 账号是否有视频能力；
+- 单账号能力必须使用该账号自己的 `access_token + proxy_url`，并走 Grok Web reverse/curl_cffi 链路。
+
+### 16.2 测试目标
+
+1. 重新部署包含 curl_cffi helper runner 修复的 Go MVP；
+2. 用 `access_token + proxy_url` 对所有 `ssoSuper` 账号逐个做真实视频能力探测；
+3. 将成功账号写入 `video_capable=true`，将真实 429 账号写入 `video_suspect=true`；
+4. 再用 `API_KEY` 回归对外入口：模型、文本、图片、视频；
+5. 通过服务端日志确认 `/v1/videos` 真实走到了 `video_capable=true` 账号并返回视频 URL。
+
+### 16.3 测试类型
+
+- 回归复测：远端 `go test -count=1 ./...`
+- 存活检查：`GET /healthz`
+- 账号能力实测：`probe-video-accounts --auth-mode account --probe-method grok-web-curl-cffi --apply`
+- 业务接口实测：`GET /v1/models`、`POST /v1/chat/completions`、`POST /v1/images/generations`、`POST /v1/videos`
+- 日志回溯：`server.log` 中 `grok_web_curlcffi_video_completed` / `video_generation_completed`
+
+### 16.4 测试环境
+
+- 本地仓库：`/Users/houzi/code/06-production-business-money-live/my-reverse-api/grok2api-go-text-mvp`
+- 远端机器：`jp-gpu-03-mason1-frp-via-us74-p6002`
+- 远端部署目录：`/home/mason1/svr/grok2api-go-text-mvp/current`
+- 远端二进制：`/home/mason1/svr/grok2api-go-text-mvp/shared/bin/grok2api-go-text-mvp`
+- 远端探测 CLI：`/home/mason1/svr/grok2api-go-text-mvp/shared/bin/probe-video-accounts`
+- 远端服务：`systemd --user grok2api-go-text-mvp.service`
+- 远端监听：`127.0.0.1:18035`
+- 业务认证：`Authorization: Bearer <74/grok2api-go-text-mvp/API_KEY>`，已脱敏
+- 账号探测认证：`account.access_token + account.proxy_url`，不记录明文 token / 代理密码
+
+### 16.5 执行步骤
+
+#### 16.5.1 远端构建与重启
+
+```bash
+ssh jp-gpu-03-mason1-frp-via-us74-p6002 '
+cd /home/mason1/svr/grok2api-go-text-mvp/current
+bash -n scripts/run_curlcffi_helper_in_grok2api_container.sh
+python3 -m py_compile scripts/probe_grok_web_video_curlcffi.py
+GOMODCACHE=/home/mason1/svr/grok2api-go-text-mvp/shared/gomodcache \
+GOCACHE=/home/mason1/svr/grok2api-go-text-mvp/shared/gocache \
+go test -count=1 ./...
+go build -trimpath -ldflags="-s -w" -o /home/mason1/svr/grok2api-go-text-mvp/shared/bin/grok2api-go-text-mvp ./cmd/server
+go build -trimpath -ldflags="-s -w" -o /home/mason1/svr/grok2api-go-text-mvp/shared/bin/probe-video-accounts ./cmd/probe_video_accounts
+systemctl --user restart grok2api-go-text-mvp.service
+curl -fsS http://127.0.0.1:18035/healthz
+'
+```
+
+#### 16.5.2 账号 token+proxy 能力探测
+
+```bash
+probe-video-accounts \
+  --pool ssoSuper \
+  --limit 0 \
+  --apply \
+  --auth-mode account \
+  --probe-method grok-web-curl-cffi \
+  --curl-cffi-python scripts/run_curlcffi_helper_in_grok2api_container.sh \
+  --curl-cffi-helper scripts/probe_grok_web_video_curlcffi.py \
+  --timeout 180s \
+  --sleep 5s
+```
+
+#### 16.5.3 对外业务入口回归
+
+```bash
+curl http://127.0.0.1:18035/v1/models \
+  -H "Authorization: Bearer <API_KEY>"
+
+curl http://127.0.0.1:18035/v1/chat/completions \
+  -H "Authorization: Bearer <API_KEY>" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"grok-3","messages":[{"role":"user","content":"只输出：grok74-text-ok-20260426-token-proxy"}],"temperature":0}'
+
+curl http://127.0.0.1:18035/v1/images/generations \
+  -H "Authorization: Bearer <API_KEY>" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"grok-imagine-1.0","prompt":"A compact blue robot holding a sign that says GROK74 IMAGE OK, white background","n":1,"size":"1024x1024"}'
+
+curl http://127.0.0.1:18035/v1/videos \
+  -H "Authorization: Bearer <API_KEY>" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"grok-imagine-1.0-video","prompt":"A red ball rolls once across a white table, cinematic, 6 seconds","seconds":6,"quality":"standard","size":"1792x1024"}'
+```
+
+### 16.6 实际结果
+
+#### 16.6.1 编译、重启、存活检查
+
+- 远端 `go test -count=1 ./...`：通过
+- `systemctl --user is-active grok2api-go-text-mvp.service`：`active`
+- `GET /healthz`：`200`，仅作为存活检查，不作为业务验收
+
+#### 16.6.2 账号 token+proxy 探测结果
+
+`probe-video-accounts` 本轮使用 `access_token + proxy_url`，不是网关 `API_KEY`。
+
+```json
+{
+  "summary": {
+    "applied": 5,
+    "capable": 2,
+    "failed_unknown": 0,
+    "method_error": 0,
+    "skipped_apply": 0,
+    "suspect": 3,
+    "total": 5
+  }
+}
+```
+
+明细：
+
+| 账号 | HTTP 状态 | `video_capable` | `video_suspect` | 结论 |
+|---|---:|---:|---:|---|
+| `ssosuper-04-grok.juno_206360` | `429` | `false` | `true` | 上游真实 429，临时隔离视频调度 |
+| `ssosuper-02-grok.conan_180496` | `429` | `false` | `true` | 上游真实 429，临时隔离视频调度 |
+| `ssosuper-03-grok.argus_949643` | `429` | `false` | `true` | 上游真实 429，临时隔离视频调度 |
+| `ssosuper-01-arshtierardi83` | `200` | `true` | `false` | 可用于视频调度 |
+| `ssosuper-05-gravoi.rokel62` | `200` | `true` | `false` | 可用于视频调度 |
+
+关键点：`method_error=0`，说明这次不再是 Docker socket / helper 执行失败；429 是 Grok Web 真实业务返回。
+
+证据：
+
+```text
+docs/evidence/20260426_direct_token_proxy_probe_apply_ssoSuper.json
+docs/evidence/20260426_direct_token_proxy_probe_apply_ssoSuper.raw.log
+```
+
+#### 16.6.3 对外业务接口回归
+
+| 接口 | HTTP 状态 | 关键结果 | 证据 |
+|---|---:|---|---|
+| `GET /v1/models` | `200` | `model_count=15`，包含 `grok-imagine-1.0-video` | `docs/evidence/20260426_gateway_models_after_token_proxy_probe.json` |
+| `POST /v1/chat/completions` | `200` | 返回 SSE chunk，拼接文本为 `grok74-text-ok-20260426-token-proxy` | `docs/evidence/20260426_gateway_chat_after_token_proxy_probe.summary.json` |
+| `POST /v1/images/generations`，`model=grok-2-image` | `400` | 返回 `model_not_supported`，提示必须用 `grok-imagine-1.0` | `docs/evidence/20260426_gateway_image_after_token_proxy_probe.summary.json` |
+| `POST /v1/images/generations`，`model=grok-imagine-1.0` | `200` | `data_len=1`，`data[0].url` 存在 | `docs/evidence/20260426_gateway_image_grok_imagine_after_token_proxy_probe.summary.json` |
+| `POST /v1/videos`，`model=grok-imagine-1.0-video` | `200` | `data_len=1`，`data[0].url` 存在，`request_id=693e61ce-23b5-4b59-874c-3d0d8c3676f7` | `docs/evidence/20260426_gateway_video_after_token_proxy_probe.summary.json` |
+
+### 16.7 支持模型补充
+
+本轮 `GET /v1/models` 返回 15 个模型，视频模型仍在列表中。图片生成的有效模型以真实错误和复测结果为准：
+
+- 图片生成：`grok-imagine-1.0`
+- 图片编辑：`grok-imagine-1.0-edit`
+- 视频生成：`grok-imagine-1.0-video`
+- `grok-2-image`：本服务当前不支持，调用 `/v1/images/generations` 会返回 `400 model_not_supported`
+
+### 16.8 日志证据
+
+本轮 `/v1/videos` 成功请求对应日志：
+
+```text
+audit_event=grok_web_curlcffi_video_completed
+request_id=693e61ce-23b5-4b59-874c-3d0d8c3676f7
+http_status=200
+media_status=200
+chat_status=200
+video_url_present=true
+probe_method_error=false
+
+audit_event=video_generation_completed
+request_id=693e61ce-23b5-4b59-874c-3d0d8c3676f7
+account_pool=ssoSuper
+video_capable=true
+video_suspect=false
+upstream_status=200
+video_url_present=true
+stream_interrupted=false
+```
+
+日志文件：
+
+```text
+/home/mason1/svr/grok2api-go-text-mvp/shared/logs/server.log
+```
+
+### 16.9 本轮结论
+
+- 用户纠偏成立：账号视频能力不能用网关 `API_KEY` 测，必须用账号自己的 `access_token + proxy_url`。
+- 已按正确链路重测并写库：`ssoSuper` 共 5 个账号，2 个 `video_capable=true`，3 个 `video_suspect=true`。
+- `/v1/videos` 对外业务入口已回归通过：HTTP `200`，返回真实视频 URL。
+- `/v1/images/generations` 当前有效模型是 `grok-imagine-1.0`，不是 `grok-2-image`。
+- `/v1/chat/completions` 本轮返回的是 SSE chunk，内容正确；如果后续要求严格 OpenAI 非流式 JSON，需要另开兼容性修复项。
+- `GET /healthz` 仅为存活检查；本轮业务验收依据是模型、文本、图片、视频四条真实接口与 token+proxy 账号探测证据。
+
+### 16.10 证据位置
+
+```text
+docs/evidence/20260426_remote_go_test_after_token_proxy_fix.txt
+docs/evidence/20260426_direct_token_proxy_probe_apply_ssoSuper.json
+docs/evidence/20260426_direct_token_proxy_probe_apply_ssoSuper.raw.log
+docs/evidence/20260426_gateway_models_after_token_proxy_probe.json
+docs/evidence/20260426_gateway_chat_after_token_proxy_probe.summary.json
+docs/evidence/20260426_gateway_image_after_token_proxy_probe.summary.json
+docs/evidence/20260426_gateway_image_grok_imagine_after_token_proxy_probe.summary.json
+docs/evidence/20260426_gateway_video_after_token_proxy_probe.summary.json
 ```

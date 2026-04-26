@@ -1,0 +1,6 @@
+{
+  "http_status": "200",
+  "sse": true,
+  "text": "grok74-text-ok-20260426-token-proxy",
+  "contains_expected": true
+}
