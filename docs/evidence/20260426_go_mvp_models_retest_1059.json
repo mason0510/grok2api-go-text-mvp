@@ -1,0 +1,23 @@
+{
+  "tested_at": "2026-04-26T10:59+08:00",
+  "target": "http://127.0.0.1:18035/v1/models",
+  "models_count": 15,
+  "has_grok_imagine_1_0_video": true,
+  "models": [
+    "grok-3",
+    "grok-3-mini",
+    "grok-3-thinking",
+    "grok-4",
+    "grok-4-thinking",
+    "grok-4-heavy",
+    "grok-4.1-mini",
+    "grok-4.1-fast",
+    "grok-4.1-expert",
+    "grok-4.1-thinking",
+    "grok-4.20-beta",
+    "grok-imagine-1.0-fast",
+    "grok-imagine-1.0",
+    "grok-imagine-1.0-edit",
+    "grok-imagine-1.0-video"
+  ]
+}

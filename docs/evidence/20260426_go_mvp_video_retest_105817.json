@@ -1,0 +1,24 @@
+{
+  "tested_at": "2026-04-26T10:58:47+0800",
+  "target": "http://127.0.0.1:18035/v1/videos",
+  "model": "grok-imagine-1.0-video",
+  "http_status": 502,
+  "request_params": {
+    "size": "1792x1024",
+    "seconds": 6,
+    "quality": "standard"
+  },
+  "response": {
+    "error": {
+      "message": "AppChatReverse: Chat failed, 429",
+      "type": "server_error",
+      "param": null,
+      "code": "upstream_error"
+    }
+  },
+  "headers_summary": [
+    "HTTP/1.1 502 Bad Gateway",
+    "Content-Type: application/json",
+    "X-Request-Id: f48be640-7dd9-4282-a8da-4ddf812f3c5e"
+  ]
+}

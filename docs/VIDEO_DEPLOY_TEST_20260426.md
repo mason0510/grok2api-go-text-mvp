@@ -1,7 +1,7 @@
 # Grok Go MVP 视频模型部署回归测试日志
 
-测试日期：2026-04-26  
-文档版本：v1.0
+测试日期：2026-04-26
+文档版本：v1.1
 
 ## 1. 测试目标
 
@@ -242,3 +242,79 @@ docs/evidence/20260426_go_mvp_video_after_model_passthrough.json
 /home/mason1/svr/grok2api-go-text-mvp/current/docs/evidence/20260426_go_mvp_chat_after_model_passthrough.json
 /home/mason1/svr/grok2api-go-text-mvp/current/docs/evidence/20260426_go_mvp_video_after_model_passthrough.json
 ```
+
+## 14. 第三轮：`grok-imagine-1.0-video` 即时复测
+
+测试日期：2026-04-26
+文档版本：v1.1
+
+### 14.1 测试目标
+
+按用户指定模型 `grok-imagine-1.0-video` 再次调用现网 Go MVP 的真实视频业务接口，确认当前不是只看模型列表，而是实际打到 `/v1/videos`。
+
+### 14.2 测试类型
+
+- 业务接口实测：`GET /v1/models`
+- 业务接口实测：`POST /v1/videos`
+- 日志回溯：按 `X-Request-Id` 关联服务端审计日志
+
+### 14.3 测试环境
+
+- 远端机器：`jp-gpu-03-mason1-frp-via-us74-p6002`
+- 远端服务：`systemd --user grok2api-go-text-mvp.service`
+- 远端监听：`127.0.0.1:18035`
+- 测试入口：`http://127.0.0.1:18035/v1/videos`
+- 认证方式：`Authorization: Bearer <74/grok2api-go-text-mvp/API_KEY>`，已脱敏
+
+### 14.4 执行步骤
+
+```bash
+curl -sS http://127.0.0.1:18035/v1/models \
+  -H "Authorization: Bearer <API_KEY>"
+
+curl -sS -D /tmp/headers -o /tmp/body -w "%{http_code}" \
+  http://127.0.0.1:18035/v1/videos \
+  -H "Authorization: Bearer <API_KEY>" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"grok-imagine-1.0-video","prompt":"真实回归测试：一只橘猫坐在发光服务器机柜前，镜头轻微推进，电影感，6秒","size":"1792x1024","seconds":6,"quality":"standard"}'
+```
+
+### 14.5 实际结果
+
+| 接口 | HTTP 状态 | 关键结果 | 证据 |
+|---|---:|---|---|
+| `GET /v1/models` | `200` | `models_count=15`，包含 `grok-imagine-1.0-video` | `docs/evidence/20260426_go_mvp_models_retest_1059.json` |
+| `POST /v1/videos` | `502` | `X-Request-Id=f48be640-7dd9-4282-a8da-4ddf812f3c5e`，上游错误 `AppChatReverse: Chat failed, 429` | `docs/evidence/20260426_go_mvp_video_retest_105817.json` |
+
+视频失败响应片段：
+
+```json
+{
+  "error": {
+    "message": "AppChatReverse: Chat failed, 429",
+    "type": "server_error",
+    "param": null,
+    "code": "upstream_error"
+  }
+}
+```
+
+### 14.6 日志证据
+
+按 `X-Request-Id=f48be640-7dd9-4282-a8da-4ddf812f3c5e` 回溯到服务端日志：
+
+```text
+账号调度成功 audit_event=account_acquired endpoint=videos purpose=video account_pool=ssoSuper account_status=active
+上游请求完成 audit_event=upstream_request_completed method=POST path=/v1/videos status=502 latency_ms=30019
+视频代理完成 audit_event=proxy_completed endpoint=videos account_pool=ssoSuper upstream_status=502
+HTTP 请求完成 method=POST path=/v1/videos status=502 latency_ms=30023
+```
+
+完整日志证据：`docs/evidence/20260426_go_mvp_video_retest_105817_logs.txt`
+
+### 14.7 结论
+
+- `grok-imagine-1.0-video` 当前在模型列表中可见。
+- `/v1/videos` 路径、客户端鉴权、视频账号调度、上游转发链路都已进入真实业务执行。
+- 本轮视频生成仍未通过业务验收：真实返回 `502 upstream_error`，内层为 `AppChatReverse: Chat failed, 429`。
+- 结论边界：可以说“视频模型已暴露、请求已打到上游”；不能说“视频生成可用”。
