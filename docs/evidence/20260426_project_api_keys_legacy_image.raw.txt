@@ -1,0 +1,15 @@
+HTTP_CODE=200
+---HEADERS---
+HTTP/1.1 200 OK
+Alt-Svc: h3=":443"; ma=2592000
+Content-Type: application/json
+Date: Sun, 26 Apr 2026 09:12:35 GMT
+Server: granian
+Via: 1.1 Caddy
+X-Request-Id: 2a0304a2-02e4-409f-aa3f-37301dfe2f32
+X-Upstream-Account-Id: 129506da-87d2-43ee-9ba3-cb3f1b076fff
+X-Upstream-Status: 200
+Transfer-Encoding: chunked
+
+---BODY---
+{"created":1777194755,"data":[{"url":"https://grok.tap365.org/v1/files/image/1e089bff-0042-49a8-8e6a-4eb925f8f731.jpg"}],"usage":{"total_tokens":0,"input_tokens":0,"output_tokens":0,"input_tokens_details":{"text_tokens":0,"image_tokens":0}}}

@@ -1,0 +1,53 @@
+attempt=1 code=200
+attempt=2 code=200
+attempt=3 code=200
+attempt=4 code=200
+attempt=5 code=200
+attempt=6 code=200
+attempt=7 code=200
+attempt=8 code=200
+attempt=9 code=200
+attempt=10 code=200
+attempt=11 code=200
+attempt=12 code=200
+attempt=13 code=200
+attempt=14 code=502
+attempt=15 code=200
+attempt=16 code=200
+attempt=17 code=200
+attempt=18 code=200
+attempt=19 code=200
+attempt=20 code=200
+attempt=21 code=200
+attempt=22 code=200
+attempt=23 code=200
+attempt=24 code=200
+attempt=25 code=200
+attempt=26 code=200
+attempt=27 code=200
+attempt=28 code=200
+attempt=29 code=200
+attempt=30 code=200
+attempt=31 code=200
+attempt=32 code=200
+attempt=33 code=200
+attempt=34 code=200
+attempt=35 code=200
+first_429_at=
+---429_HEADERS---
+HTTP/1.1 200 OK
+Alt-Svc: h3=":443"; ma=2592000
+Content-Type: application/json; charset=utf-8
+Date: Sun, 26 Apr 2026 09:14:45 GMT
+Server: granian
+Vary: Accept-Encoding
+Via: 1.1 Caddy
+X-Ratelimit-Limit: 30
+X-Ratelimit-Remaining: 10
+X-Ratelimit-Reset: 1777194900
+X-Request-Id: 3b73c948-d27b-4112-b34f-2bb81e9b0b96
+X-Upstream-Status: 200
+Content-Length: 1278
+
+---429_BODY---
+{"object":"list","data":[{"id":"grok-3","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-3-mini","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-3-thinking","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4-thinking","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4-heavy","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4.1-mini","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4.1-fast","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4.1-expert","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4.1-thinking","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-4.20-beta","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-imagine-1.0-fast","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-imagine-1.0","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-imagine-1.0-edit","object":"model","created":0,"owned_by":"grok2api@chenyme"},{"id":"grok-imagine-1.0-video","object":"model","created":0,"owned_by":"grok2api@chenyme"}]}

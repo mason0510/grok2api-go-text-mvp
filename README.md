@@ -85,3 +85,16 @@ API_KEY=your-client-key sh ./scripts/smoke.sh
 - 当前项目级 key 限流命中后返回：
   - HTTP `429`
   - `error.code=rate_limit_exceeded`
+- 当前协议结论：
+  - 生图继续走 **OpenAI-compatible** 格式
+  - 默认图片结果字段是 `data[0].url`
+  - 成功响应头实测为 `X-Ratelimit-Limit / X-Ratelimit-Remaining / X-Ratelimit-Reset`
+- 当前 74 线上已实测支持的图片/视频模型：
+  - `grok-imagine-1.0-fast`
+  - `grok-imagine-1.0`
+  - `grok-imagine-1.0-edit`
+  - `grok-imagine-1.0-video`
+
+完整外部项目接入实测文档见：
+
+- `docs/PROJECT_API_KEYS_外部项目接入说明.md`

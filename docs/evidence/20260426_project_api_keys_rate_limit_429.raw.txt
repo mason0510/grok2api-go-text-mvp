@@ -1,0 +1,17 @@
+attempt=1 code=200
+attempt=2 code=200
+attempt=3 code=200
+attempt=4 code=429
+first_429_at=4
+---429_HEADERS---
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json; charset=utf-8
+X-Ratelimit-Limit: 3
+X-Ratelimit-Remaining: 0
+X-Ratelimit-Reset: 1777195020
+X-Request-Id: 623b6dda-b924-4579-93c6-bc79be1c941f
+Date: Sun, 26 Apr 2026 09:16:15 GMT
+Content-Length: 180
+
+---429_BODY---
+{"error":{"code":"rate_limit_exceeded","message":"project api key rate limit exceeded","param":null,"type":"rate_limit_error"},"request_id":"623b6dda-b924-4579-93c6-bc79be1c941f"}

@@ -1,0 +1,14 @@
+HTTP_CODE=200
+HTTP/1.1 200 OK
+Alt-Svc: h3=":443"; ma=2592000
+Content-Type: application/json
+Date: Sun, 26 Apr 2026 09:13:09 GMT
+Server: granian
+Via: 1.1 Caddy
+X-Ratelimit-Limit: 30
+X-Ratelimit-Remaining: 29
+X-Ratelimit-Reset: 1777194780
+X-Request-Id: 07d289f2-bcc5-45ee-a025-6c0d2ed0c461
+X-Upstream-Account-Id: a3604ac3-e2d3-4c7a-be35-174abd516c61
+X-Upstream-Status: 200
+Transfer-Encoding: chunked

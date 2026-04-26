@@ -1,0 +1,14 @@
+release_name=release_20260426_170814_project_api_keys_v1
+release_root=/home/mason1/svr/grok2api-go-text-mvp/releases/release_20260426_170814_project_api_keys_v1
+?   	github.com/houzi/grok2api-go-text-mvp/cmd/server	[no test files]
+ok  	github.com/houzi/grok2api-go-text-mvp/internal/accounts	0.005s
+ok  	github.com/houzi/grok2api-go-text-mvp/internal/config	0.003s
+ok  	github.com/houzi/grok2api-go-text-mvp/internal/httpserver	0.011s
+ok  	github.com/houzi/grok2api-go-text-mvp/internal/liveimport	0.005s
+ok  	github.com/houzi/grok2api-go-text-mvp/internal/upstream	0.005s
+env_backup=/home/mason1/svr/grok2api-go-text-mvp/shared/env/grok2api-go-text-mvp.env.bak.20260426_171010
+project_api_keys=updated
+project_api_key_default_rpm=60
+active
+/home/mason1/svr/grok2api-go-text-mvp/releases/release_20260426_170814_project_api_keys_v1
+LISTEN 0      4096       127.0.0.1:18035      0.0.0.0:*    users:(("grok2api-go-tex",pid=3912588,fd=8))
