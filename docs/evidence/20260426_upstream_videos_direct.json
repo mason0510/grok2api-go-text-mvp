@@ -1,0 +1,2 @@
+{"captured_at":"2026-04-26T02:15:39Z","target":"https://grok.tap365.org/v1/videos","request":{"model":"grok-imagine-1.0-video","seconds":6,"quality":"standard"},"response_raw":"{\"error\":{\"message\":\"AppChatReverse: Chat failed, 429\",\"type\":\"server_error\",\"param\":null,\"code\":\"upstream_error\"}}\n__HTTP_STATUS__:502\n"
+}

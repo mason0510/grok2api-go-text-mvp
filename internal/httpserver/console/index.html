@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>grok2api 号池控制台</title>
+    <link rel="stylesheet" href="/console/assets/app.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="left-rail">
+        <section class="panel rail-panel key-panel">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">LOCAL CONTROL</p>
+              <h1>号池控制台</h1>
+            </div>
+            <span class="badge subtle">127.0.0.1:18035</span>
+          </div>
+          <p class="section-copy">收束型控制台：左侧录入与状态，中间高密度列表，右侧账号详情与编辑。</p>
+
+          <label class="field">
+            <span>Admin API Key</span>
+            <input id="adminKey" type="password" placeholder="输入 local-go-admin-key" autocomplete="off" />
+          </label>
+          <div class="button-row">
+            <button id="saveKeyBtn" class="btn ghost" type="button">保存</button>
+            <button id="reloadBtn" class="btn primary" type="button">加载账号</button>
+          </div>
+          <p id="authStatus" class="status-text">前端不内置明文 key；只在当前浏览器 localStorage 保存。</p>
+        </section>
+
+        <section class="panel rail-panel status-panel">
+          <div class="section-head compact">
+            <div>
+              <p class="section-kicker">READY / SOURCE</p>
+              <h2>运行面板</h2>
+            </div>
+            <button id="refreshStatsBtn" class="btn ghost tiny" type="button">刷新</button>
+          </div>
+          <div class="ready-strip">
+            <span id="readyBadge" class="badge subtle">等待检查</span>
+            <strong id="readyHeadline">尚未读取 /readyz</strong>
+          </div>
+          <div class="runtime-list">
+            <article class="runtime-item" id="runtimePostgresCard" data-state="pending">
+              <span>Postgres</span>
+              <strong id="runtimePostgresValue">--</strong>
+              <small id="runtimePostgresMeta">等待 /readyz</small>
+            </article>
+            <article class="runtime-item" id="runtimeRedisCard" data-state="pending">
+              <span>Redis</span>
+              <strong id="runtimeRedisValue">--</strong>
+              <small id="runtimeRedisMeta">等待 /readyz</small>
+            </article>
+            <article class="runtime-item" id="runtimeUpstreamCard" data-state="pending">
+              <span>Upstream</span>
+              <strong id="runtimeUpstreamValue">--</strong>
+              <small id="runtimeUpstreamMeta">等待 /readyz</small>
+            </article>
+            <article class="runtime-item" id="runtimeSchedulerCard" data-state="pending">
+              <span>Scheduler</span>
+              <strong id="runtimeSchedulerValue">--</strong>
+              <small id="runtimeSchedulerMeta">等待 /readyz</small>
+            </article>
+          </div>
+          <div class="source-summary">
+            <div>
+              <span>池分组</span>
+              <strong id="metaPools">--</strong>
+            </div>
+            <div>
+              <span>代理数</span>
+              <strong id="metaProxies">--</strong>
+            </div>
+            <div>
+              <span>总探测</span>
+              <strong id="metaChecks">--</strong>
+            </div>
+            <div>
+              <span>成功率</span>
+              <strong id="metaSuccessRate">--</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel rail-panel create-panel">
+          <div class="section-head compact">
+            <div>
+              <p class="section-kicker">WRITE ACCOUNT</p>
+              <h2>新增账号</h2>
+            </div>
+            <span class="badge subtle">TEXT ONLY</span>
+          </div>
+          <form id="createForm" class="stack-form">
+            <label class="field">
+              <span>账号名称</span>
+              <input name="name" type="text" placeholder="例如：ssosuper-01-alpha" required />
+            </label>
+            <label class="field">
+              <span>池分组</span>
+              <input name="pool" type="text" placeholder="例如：ssoSuper" required />
+            </label>
+            <label class="field">
+              <span>代理 URL（可选）</span>
+              <input name="proxy_url" type="text" placeholder="https://user:pass@host:port" />
+            </label>
+            <label class="field">
+              <span>Access Token</span>
+              <textarea name="access_token" rows="5" placeholder="粘贴上游 token" required></textarea>
+            </label>
+            <button class="btn primary full" type="submit">写入账号</button>
+          </form>
+          <p id="createStatus" class="status-text muted">新增写入不会回显 token。</p>
+        </section>
+      </aside>
+
+      <main class="center-stage">
+        <section class="panel topbar-panel">
+          <div class="topbar-main">
+            <div>
+              <p class="section-kicker">ACCOUNT MATRIX</p>
+              <h2 id="boardHeadline">等待加载账号</h2>
+            </div>
+            <p id="boardSummary" class="board-summary">先授权，再把真实号池拉进这块编排面板。</p>
+          </div>
+          <div class="toolbar">
+            <label class="field inline-field">
+              <span>搜索</span>
+              <input id="searchInput" type="text" placeholder="名称 / pool / id / proxy" />
+            </label>
+            <label class="field inline-field select-field">
+              <span>状态</span>
+              <select id="statusFilter">
+                <option value="all">全部</option>
+                <option value="active">active</option>
+                <option value="limited">limited</option>
+                <option value="cooling">cooling</option>
+                <option value="disabled">disabled</option>
+                <option value="isolated">isolated</option>
+              </select>
+            </label>
+          </div>
+          <div class="summary-grid" id="statsGrid">
+            <article class="summary-card">
+              <span>总账号</span>
+              <strong>0</strong>
+              <small>等待加载</small>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel table-panel">
+          <div class="table-scroll">
+            <table class="account-table">
+              <thead>
+                <tr>
+                  <th>账号</th>
+                  <th>Pool</th>
+                  <th>代理</th>
+                  <th>状态</th>
+                  <th>探测</th>
+                  <th>成功</th>
+                  <th>请求</th>
+                  <th>并发</th>
+                  <th>最近检查</th>
+                </tr>
+              </thead>
+              <tbody id="accountTableBody"></tbody>
+            </table>
+          </div>
+          <div id="tableEmpty" class="empty-state hidden">
+            <strong>当前筛选条件下没有账号。</strong>
+            <span>先加载真实号池，或者切换筛选条件。</span>
+          </div>
+        </section>
+      </main>
+
+      <aside class="inspector">
+        <section class="panel inspector-panel">
+          <div class="section-head compact">
+            <div>
+              <p class="section-kicker">ACCOUNT INSPECTOR</p>
+              <h2 id="detailTitle">未选中账号</h2>
+            </div>
+            <span id="detailStatusBadge" class="badge subtle">IDLE</span>
+          </div>
+          <div class="detail-meta">
+            <div>
+              <span>账号 ID</span>
+              <strong id="detailId">--</strong>
+            </div>
+            <div>
+              <span>代理模式</span>
+              <strong id="detailProxyMode">--</strong>
+            </div>
+            <div>
+              <span>最近使用</span>
+              <strong id="detailLastUsed">--</strong>
+            </div>
+            <div>
+              <span>创建时间</span>
+              <strong id="detailCreated">--</strong>
+            </div>
+          </div>
+          <p id="detailMessage" class="status-text muted">从中间列表选择一个账号，右侧会进入编辑态。</p>
+
+          <form id="editForm" class="stack-form inspector-form">
+            <input id="editId" type="hidden" />
+            <label class="field">
+              <span>账号名称</span>
+              <input id="editName" type="text" required />
+            </label>
+            <label class="field">
+              <span>池分组</span>
+              <input id="editPool" type="text" required />
+            </label>
+            <div class="split-fields">
+              <label class="field">
+                <span>状态</span>
+                <select id="editStatus">
+                  <option value="active">active</option>
+                  <option value="limited">limited</option>
+                  <option value="cooling">cooling</option>
+                  <option value="disabled">disabled</option>
+                  <option value="isolated">isolated</option>
+                </select>
+              </label>
+              <label class="field checkbox-field">
+                <span>隔离</span>
+                <input id="editIsolated" type="checkbox" />
+              </label>
+            </div>
+            <label class="field">
+              <span>代理 URL</span>
+              <input id="editProxyUrl" type="text" placeholder="https://user:pass@host:port" />
+            </label>
+            <label class="field">
+              <span>轮换 Access Token（留空则不改）</span>
+              <textarea id="editAccessToken" rows="5" placeholder="需要轮换时再粘贴"></textarea>
+            </label>
+            <button id="saveEditBtn" class="btn primary full" type="submit">保存当前账号</button>
+          </form>
+          <p id="editStatusText" class="status-text muted">后端不会把旧 token 再回显到前端。</p>
+        </section>
+      </aside>
+    </div>
+
+    <script src="/console/assets/app.js"></script>
+  </body>
+</html>

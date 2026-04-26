@@ -1,0 +1,182 @@
+package upstream
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/houzi/grok2api-go-text-mvp/internal/config"
+)
+
+type Client struct {
+	cfg    config.Config
+	logger *slog.Logger
+}
+
+type ProbeResponse struct {
+	StatusCode int
+	Error      string
+}
+
+func NewClient(cfg config.Config, logger *slog.Logger) *Client {
+	return &Client{cfg: cfg, logger: logger}
+}
+
+func (c *Client) Probe(ctx context.Context, accountID, accessToken string, proxyURL *string) ProbeResponse {
+	resp, err := c.do(ctx, accountID, accessToken, proxyURL, http.MethodGet, c.cfg.UpstreamHealthPath, nil, "application/json", "scheduler-probe")
+	if err != nil {
+		return ProbeResponse{StatusCode: 0, Error: err.Error()}
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body)
+	return ProbeResponse{StatusCode: resp.StatusCode}
+}
+
+func (c *Client) Models(ctx context.Context, accountID, accessToken string, proxyURL *string, requestID string) (*http.Response, error) {
+	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodGet, c.cfg.UpstreamModelsPath, nil, "application/json", requestID)
+}
+
+func (c *Client) ChatCompletions(ctx context.Context, accountID, accessToken string, proxyURL *string, body []byte, requestID string) (*http.Response, error) {
+	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamChatPath, body, "application/json", requestID)
+}
+
+func (c *Client) Responses(ctx context.Context, accountID, accessToken string, proxyURL *string, body []byte, requestID string) (*http.Response, error) {
+	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamResponsesPath, body, "application/json", requestID)
+}
+
+func (c *Client) Videos(ctx context.Context, accountID, accessToken string, proxyURL *string, body []byte, requestID string) (*http.Response, error) {
+	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamVideosPath, body, "application/json", requestID)
+}
+
+func (c *Client) do(ctx context.Context, accountID, accessToken string, proxyURL *string, method, path string, body []byte, contentType, requestID string) (*http.Response, error) {
+	endpoint := c.cfg.UpstreamBaseURL + path
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	bearer := c.cfg.UpstreamAPIKey
+	if strings.TrimSpace(accessToken) != "" {
+		bearer = accessToken
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	req.Header.Set("X-Request-Id", requestID)
+	req.Header.Set("Accept", "application/json, text/event-stream")
+
+	client, err := c.clientForProxy(proxyURL)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	resp, err := client.Do(req)
+	if err != nil {
+		c.logger.Error("上游请求失败",
+			"audit_event", "upstream_request_failed",
+			"request_id", requestID,
+			"account_id", accountID,
+			"method", method,
+			"path", path,
+			"latency_ms", time.Since(start).Milliseconds(),
+			"error", err,
+		)
+		return nil, err
+	}
+	c.logger.Info("上游请求完成",
+		"audit_event", "upstream_request_completed",
+		"request_id", requestID,
+		"account_id", accountID,
+		"method", method,
+		"path", path,
+		"status", resp.StatusCode,
+		"latency_ms", time.Since(start).Milliseconds(),
+		"upstream_trace_id", TraceIDFromHeaders(resp.Header),
+	)
+	return resp, nil
+}
+
+func (c *Client) clientForProxy(proxyURL *string) (*http.Client, error) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 50
+	transport.MaxIdleConnsPerHost = 20
+	transport.ResponseHeaderTimeout = c.cfg.UpstreamTimeout
+	if proxyURL != nil && strings.TrimSpace(*proxyURL) != "" {
+		parsedProxyURL, err := url.Parse(*proxyURL)
+		if err != nil {
+			return nil, fmt.Errorf("解析账号代理失败: %w", err)
+		}
+		transport.Proxy = http.ProxyURL(parsedProxyURL)
+	}
+	return &http.Client{Timeout: c.cfg.UpstreamTimeout + 10*time.Second, Transport: transport}, nil
+}
+
+func TraceIDFromHeaders(header http.Header) string {
+	keys := []string{
+		"X-Request-Id",
+		"Openai-Request-Id",
+		"X-Trace-Id",
+		"Trace-Id",
+		"X-Amzn-Trace-Id",
+		"Cf-Ray",
+	}
+	for _, key := range keys {
+		value := strings.TrimSpace(header.Get(key))
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func FilterTextModels(body []byte, allow []string) []byte {
+	if len(body) == 0 {
+		return body
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return body
+	}
+	items, ok := payload["data"].([]any)
+	if !ok {
+		return body
+	}
+	filtered := make([]any, 0, len(items))
+	allowSet := map[string]struct{}{}
+	for _, item := range allow {
+		allowSet[item] = struct{}{}
+	}
+	for _, item := range items {
+		model, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		id, _ := model["id"].(string)
+		idLower := strings.ToLower(id)
+		if len(allowSet) > 0 {
+			if _, exists := allowSet[id]; exists {
+				filtered = append(filtered, item)
+			}
+			continue
+		}
+		if strings.Contains(idLower, "imagine") || strings.Contains(idLower, "image") || strings.Contains(idLower, "video") || strings.Contains(idLower, "audio") || strings.Contains(idLower, "voice") {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	payload["data"] = filtered
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return body
+	}
+	return encoded
+}
