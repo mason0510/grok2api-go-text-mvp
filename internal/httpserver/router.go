@@ -535,11 +535,12 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 			if !success {
 				accountErrorCounter.WithLabelValues(account.ID, "5xx").Inc()
 			}
-			r.logger.Info("è§é¢çæå®æ",
+			r.logger.Info("视频生成完成",
 				"audit_event", "video_generation_completed",
 				"request_id", requestID,
 				"endpoint", "videos",
 				"account_id", account.ID,
+				"account_name", account.Name,
 				"account_pool", account.Pool,
 				"video_capable", account.VideoCapable,
 				"video_suspect", account.VideoSuspect,
@@ -554,11 +555,11 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 	}
 	lastError := strings.TrimSpace(result.Error)
 	if lastError == "" {
-		lastError = "Grok Web è§é¢çæå¤±è´¥"
+		lastError = "Grok Web 视频生成失败"
 	}
 	r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeVideo, false, statusCode, lastError)
 	accountErrorCounter.WithLabelValues(account.ID, statusClass(statusCode)).Inc()
-	r.logger.Warn("è§é¢çæå¤±è´¥",
+	r.logger.Warn("视频生成失败",
 		"audit_event", "video_generation_failed",
 		"request_id", requestID,
 		"endpoint", "videos",
