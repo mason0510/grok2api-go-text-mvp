@@ -38,7 +38,9 @@ func (r *Repository) List(ctx context.Context) ([]Account, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, name, access_token, pool, proxy_url, status, isolated, fail_count,
 		       checked_count, success_count, request_count, in_flight, last_error,
-		       last_checked_at, last_used_at, created_at, updated_at
+		       last_checked_at, last_used_at, video_capable, video_suspect,
+		       video_checked_at, video_last_error, video_success_count, video_fail_count,
+		       created_at, updated_at
 		FROM accounts
 		ORDER BY created_at ASC
 	`)
@@ -79,7 +81,9 @@ func (r *Repository) Create(ctx context.Context, input Account) (Account, error)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, name, access_token, pool, proxy_url, status, isolated, fail_count,
 		          checked_count, success_count, request_count, in_flight, last_error,
-		          last_checked_at, last_used_at, created_at, updated_at
+		          last_checked_at, last_used_at, video_capable, video_suspect,
+		          video_checked_at, video_last_error, video_success_count, video_fail_count,
+		          created_at, updated_at
 	`, input.ID, input.Name, input.AccessToken, input.Pool, input.ProxyURL, input.Status, input.Isolated)
 	return scanAccount(row)
 }
@@ -129,7 +133,9 @@ func (r *Repository) Update(ctx context.Context, accountID string, input Account
 		WHERE id = $1
 		RETURNING id, name, access_token, pool, proxy_url, status, isolated, fail_count,
 		          checked_count, success_count, request_count, in_flight, last_error,
-		          last_checked_at, last_used_at, created_at, updated_at
+		          last_checked_at, last_used_at, video_capable, video_suspect,
+		          video_checked_at, video_last_error, video_success_count, video_fail_count,
+		          created_at, updated_at
 	`, accountID, input.Name, input.Pool, input.ProxyURL, input.Status, input.Isolated, input.AccessToken)
 	return scanAccount(row)
 }
@@ -159,7 +165,9 @@ func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpo
 		WHERE a.id = picked.id
 		RETURNING a.id, a.name, a.access_token, a.pool, a.proxy_url, a.status, a.isolated, a.fail_count,
 		          a.checked_count, a.success_count, a.request_count, a.in_flight, a.last_error,
-		          a.last_checked_at, a.last_used_at, a.created_at, a.updated_at
+		          a.last_checked_at, a.last_used_at, a.video_capable, a.video_suspect,
+		          a.video_checked_at, a.video_last_error, a.video_success_count, a.video_fail_count,
+		          a.created_at, a.updated_at
 	`
 	if purpose.RequiresPaidPool() {
 		query = `
@@ -176,6 +184,8 @@ func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpo
 					OR POSITION('super' IN LOWER(COALESCE(pool, ''))) > 0
 					OR POSITION('paid' IN LOWER(COALESCE(pool, ''))) > 0
 				  )
+				  AND video_capable = true
+				  AND video_suspect = false
 				ORDER BY in_flight ASC, last_used_at NULLS FIRST, last_checked_at DESC NULLS LAST, created_at ASC
 				LIMIT 1
 				FOR UPDATE SKIP LOCKED
@@ -189,7 +199,9 @@ func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpo
 			WHERE a.id = picked.id
 			RETURNING a.id, a.name, a.access_token, a.pool, a.proxy_url, a.status, a.isolated, a.fail_count,
 			          a.checked_count, a.success_count, a.request_count, a.in_flight, a.last_error,
-			          a.last_checked_at, a.last_used_at, a.created_at, a.updated_at
+			          a.last_checked_at, a.last_used_at, a.video_capable, a.video_suspect,
+			          a.video_checked_at, a.video_last_error, a.video_success_count, a.video_fail_count,
+			          a.created_at, a.updated_at
 		`
 	}
 	row := tx.QueryRow(ctx, query)
@@ -206,14 +218,19 @@ func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpo
 	return account, nil
 }
 
-func (r *Repository) ReleaseAfterRequest(ctx context.Context, id string, success bool, upstreamStatus int, lastError string) error {
+func (r *Repository) ReleaseAfterRequest(ctx context.Context, id string, purpose RequestPurpose, success bool, upstreamStatus int, lastError string) error {
 	status := StatusActive
 	isolated := false
 	failDelta := 0
+	videoCapabilityFailure := purpose == RequestPurposeVideo && IsVideoCapabilityFailure(upstreamStatus, lastError)
 	if upstreamStatus == 401 || upstreamStatus == 403 {
 		status = StatusIsolated
 		isolated = true
 		failDelta = 1
+	} else if videoCapabilityFailure {
+		status = StatusActive
+		isolated = false
+		failDelta = 0
 	} else if upstreamStatus == 429 {
 		status = StatusLimited
 		failDelta = 1
@@ -225,9 +242,15 @@ func (r *Repository) ReleaseAfterRequest(ctx context.Context, id string, success
 		_, err := r.pool.Exec(ctx, `
 			UPDATE accounts
 			SET in_flight = GREATEST(in_flight - 1, 0), success_count = success_count + 1,
-			    status = 'active', isolated = false, fail_count = 0, last_error = NULL, updated_at = NOW()
+			    status = 'active', isolated = false, fail_count = 0, last_error = NULL,
+			    video_capable = CASE WHEN $2 = 'video' THEN true ELSE video_capable END,
+			    video_suspect = CASE WHEN $2 = 'video' THEN false ELSE video_suspect END,
+			    video_checked_at = CASE WHEN $2 = 'video' THEN NOW() ELSE video_checked_at END,
+			    video_last_error = CASE WHEN $2 = 'video' THEN NULL ELSE video_last_error END,
+			    video_success_count = video_success_count + CASE WHEN $2 = 'video' THEN 1 ELSE 0 END,
+			    updated_at = NOW()
 			WHERE id = $1
-		`, id)
+		`, id, string(purpose))
 		return err
 	}
 	_, err := r.pool.Exec(ctx, `
@@ -236,10 +259,15 @@ func (r *Repository) ReleaseAfterRequest(ctx context.Context, id string, success
 		    status = $2,
 		    isolated = $3,
 		    fail_count = fail_count + $4,
-		    last_error = NULLIF($5, ''),
+		    last_error = CASE WHEN $6 = true THEN last_error ELSE NULLIF($5, '') END,
+		    video_capable = CASE WHEN $6 = true THEN false ELSE video_capable END,
+		    video_suspect = CASE WHEN $6 = true THEN true ELSE video_suspect END,
+		    video_checked_at = CASE WHEN $7 = 'video' THEN NOW() ELSE video_checked_at END,
+		    video_last_error = CASE WHEN $7 = 'video' THEN NULLIF($5, '') ELSE video_last_error END,
+		    video_fail_count = video_fail_count + CASE WHEN $7 = 'video' THEN 1 ELSE 0 END,
 		    updated_at = NOW()
 		WHERE id = $1
-	`, id, status, isolated, failDelta, lastError)
+	`, id, status, isolated, failDelta, lastError, videoCapabilityFailure, string(purpose))
 	return err
 }
 
@@ -247,7 +275,9 @@ func (r *Repository) ListForScheduler(ctx context.Context) ([]Account, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, name, access_token, pool, proxy_url, status, isolated, fail_count,
 		       checked_count, success_count, request_count, in_flight, last_error,
-		       last_checked_at, last_used_at, created_at, updated_at
+		       last_checked_at, last_used_at, video_capable, video_suspect,
+		       video_checked_at, video_last_error, video_success_count, video_fail_count,
+		       created_at, updated_at
 		FROM accounts
 		WHERE status <> 'disabled'
 		ORDER BY created_at ASC
@@ -257,6 +287,69 @@ func (r *Repository) ListForScheduler(ctx context.Context) ([]Account, error) {
 	}
 	defer rows.Close()
 	return scanAccounts(rows)
+}
+
+func (r *Repository) ListVideoProbeCandidates(ctx context.Context, poolFilter string, limit int) ([]Account, error) {
+	query := `
+		SELECT id, name, access_token, pool, proxy_url, status, isolated, fail_count,
+		       checked_count, success_count, request_count, in_flight, last_error,
+		       last_checked_at, last_used_at, video_capable, video_suspect,
+		       video_checked_at, video_last_error, video_success_count, video_fail_count,
+		       created_at, updated_at
+		FROM accounts
+		WHERE status = 'active'
+		  AND isolated = false
+		  AND POSITION('basic' IN LOWER(COALESCE(pool, ''))) = 0
+		  AND POSITION('free' IN LOWER(COALESCE(pool, ''))) = 0
+		  AND (
+			LOWER(COALESCE(pool, '')) = 'ssosuper'
+			OR LOWER(COALESCE(pool, '')) = 'supergrok'
+			OR POSITION('super' IN LOWER(COALESCE(pool, ''))) > 0
+			OR POSITION('paid' IN LOWER(COALESCE(pool, ''))) > 0
+		  )
+		  AND ($1 = '' OR LOWER(COALESCE(pool, '')) = LOWER($1))
+		ORDER BY video_checked_at NULLS FIRST, created_at ASC
+	`
+	args := []any{poolFilter}
+	if limit > 0 {
+		query += ` LIMIT $2`
+		args = append(args, limit)
+	}
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAccounts(rows)
+}
+
+func (r *Repository) UpdateVideoProbeResult(ctx context.Context, accountID string, result VideoProbeResult) error {
+	if result.Capable {
+		_, err := r.pool.Exec(ctx, `
+			UPDATE accounts
+			SET video_capable = true,
+			    video_suspect = false,
+			    video_checked_at = NOW(),
+			    video_last_error = NULL,
+			    video_success_count = video_success_count + 1,
+			    fail_count = 0,
+			    last_error = NULL,
+			    updated_at = NOW()
+			WHERE id = $1
+		`, accountID)
+		return err
+	}
+	_, err := r.pool.Exec(ctx, `
+		UPDATE accounts
+		SET video_capable = false,
+		    video_suspect = $2,
+		    video_checked_at = NOW(),
+		    video_last_error = NULLIF($3, ''),
+		    video_fail_count = video_fail_count + 1,
+		    updated_at = NOW()
+		WHERE id = $1
+	`, accountID, result.Suspect, result.Error)
+	return err
 }
 
 func (r *Repository) UpdateProbeResult(ctx context.Context, accountID string, result ProbeResult) error {
@@ -320,6 +413,8 @@ func scanAccount(row interface{ Scan(dest ...any) error }) (Account, error) {
 	var lastError *string
 	var lastCheckedAt *time.Time
 	var lastUsedAt *time.Time
+	var videoCheckedAt *time.Time
+	var videoLastError *string
 	err := row.Scan(
 		&item.ID,
 		&item.Name,
@@ -336,6 +431,12 @@ func scanAccount(row interface{ Scan(dest ...any) error }) (Account, error) {
 		&lastError,
 		&lastCheckedAt,
 		&lastUsedAt,
+		&item.VideoCapable,
+		&item.VideoSuspect,
+		&videoCheckedAt,
+		&videoLastError,
+		&item.VideoSuccessCount,
+		&item.VideoFailCount,
 		&item.CreatedAt,
 		&item.UpdatedAt,
 	)
@@ -346,6 +447,8 @@ func scanAccount(row interface{ Scan(dest ...any) error }) (Account, error) {
 	item.LastError = lastError
 	item.LastCheckedAt = lastCheckedAt
 	item.LastUsedAt = lastUsedAt
+	item.VideoCheckedAt = videoCheckedAt
+	item.VideoLastError = videoLastError
 	return item, nil
 }
 
@@ -366,9 +469,22 @@ CREATE TABLE IF NOT EXISTS accounts (
     last_error TEXT,
     last_checked_at TIMESTAMPTZ,
     last_used_at TIMESTAMPTZ,
+    video_capable BOOLEAN NOT NULL DEFAULT FALSE,
+    video_suspect BOOLEAN NOT NULL DEFAULT FALSE,
+    video_checked_at TIMESTAMPTZ,
+    video_last_error TEXT,
+    video_success_count BIGINT NOT NULL DEFAULT 0,
+    video_fail_count BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS video_capable BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS video_suspect BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS video_checked_at TIMESTAMPTZ;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS video_last_error TEXT;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS video_success_count BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS video_fail_count BIGINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_accounts_status ON accounts(status, isolated);
 CREATE INDEX IF NOT EXISTS idx_accounts_last_used ON accounts(last_used_at);
+CREATE INDEX IF NOT EXISTS idx_accounts_video_capable ON accounts(video_capable, video_suspect, status, isolated);
 `

@@ -1,0 +1,80 @@
+{
+  "captured_at": "2026-04-26T03:45:03.437592+00:00",
+  "method": "GET",
+  "url": "http://127.0.0.1:18035/v1/admin/accounts",
+  "http_status": 200,
+  "pool": "ssoSuper",
+  "count": 5,
+  "accounts": [
+    {
+      "id": "068dc11c-da77-45ab-92a7-85298bf2f15c",
+      "name": "ssosuper-05-gravoi.rokel62",
+      "pool": "ssoSuper",
+      "status": "active",
+      "isolated": false,
+      "fail_count": 0,
+      "video_capable": false,
+      "video_suspect": false,
+      "video_checked_at": "2026-04-26T11:42:15.290485+08:00",
+      "video_last_error": "{\"error\":{\"message\":\"Invalid authentication token\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}",
+      "video_success_count": 0,
+      "video_fail_count": 1
+    },
+    {
+      "id": "129506da-87d2-43ee-9ba3-cb3f1b076fff",
+      "name": "ssosuper-02-grok.conan_180496",
+      "pool": "ssoSuper",
+      "status": "active",
+      "isolated": false,
+      "fail_count": 0,
+      "video_capable": false,
+      "video_suspect": false,
+      "video_checked_at": "2026-04-26T11:41:47.555926+08:00",
+      "video_last_error": "{\"error\":{\"message\":\"Invalid authentication token\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}",
+      "video_success_count": 0,
+      "video_fail_count": 1
+    },
+    {
+      "id": "49315779-49ec-4767-8f62-81fdb73355be",
+      "name": "ssosuper-04-grok.juno_206360",
+      "pool": "ssoSuper",
+      "status": "active",
+      "isolated": false,
+      "fail_count": 0,
+      "video_capable": false,
+      "video_suspect": false,
+      "video_checked_at": "2026-04-26T11:42:08.345574+08:00",
+      "video_last_error": "{\"error\":{\"message\":\"Invalid authentication token\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}",
+      "video_success_count": 0,
+      "video_fail_count": 1
+    },
+    {
+      "id": "8381ef77-80b2-4489-8d73-839c6e8eb2ec",
+      "name": "ssosuper-03-grok.argus_949643",
+      "pool": "ssoSuper",
+      "status": "active",
+      "isolated": false,
+      "fail_count": 0,
+      "video_capable": false,
+      "video_suspect": false,
+      "video_checked_at": "2026-04-26T11:42:01.730701+08:00",
+      "video_last_error": "{\"error\":{\"message\":\"Invalid authentication token\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}",
+      "video_success_count": 0,
+      "video_fail_count": 1
+    },
+    {
+      "id": "a3604ac3-e2d3-4c7a-be35-174abd516c61",
+      "name": "ssosuper-01-arshtierardi83",
+      "pool": "ssoSuper",
+      "status": "active",
+      "isolated": false,
+      "fail_count": 0,
+      "video_capable": false,
+      "video_suspect": false,
+      "video_checked_at": "2026-04-26T11:41:54.996002+08:00",
+      "video_last_error": "{\"error\":{\"message\":\"Invalid authentication token\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}",
+      "video_success_count": 0,
+      "video_fail_count": 1
+    }
+  ]
+}

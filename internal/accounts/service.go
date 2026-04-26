@@ -36,11 +36,12 @@ func (s *Service) AcquireAccount(ctx context.Context, purpose RequestPurpose) (A
 	return account, nil
 }
 
-func (s *Service) ReleaseAccount(ctx context.Context, account Account, success bool, upstreamStatus int, lastError string) {
-	if err := s.repo.ReleaseAfterRequest(ctx, account.ID, success, upstreamStatus, lastError); err != nil {
+func (s *Service) ReleaseAccount(ctx context.Context, account Account, purpose RequestPurpose, success bool, upstreamStatus int, lastError string) {
+	if err := s.repo.ReleaseAfterRequest(ctx, account.ID, purpose, success, upstreamStatus, lastError); err != nil {
 		s.logger.Error("释放账号失败",
 			"audit_event", "account_release_failed",
 			"account_id", account.ID,
+			"purpose", purpose,
 			"success", success,
 			"upstream_status", upstreamStatus,
 			"last_error", auditErrorSummary(lastError),
@@ -51,6 +52,7 @@ func (s *Service) ReleaseAccount(ctx context.Context, account Account, success b
 	s.logger.Info("账号释放完成",
 		"audit_event", "account_released",
 		"account_id", account.ID,
+		"purpose", purpose,
 		"success", success,
 		"upstream_status", upstreamStatus,
 		"last_error", auditErrorSummary(lastError),

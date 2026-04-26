@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-04-26T11:41:16+08:00",
+  "apply": false,
+  "pool": "ssoSuper",
+  "limit": 1,
+  "auth_mode": "account",
+  "summary": {
+    "applied": 0,
+    "capable": 0,
+    "failed_unknown": 1,
+    "suspect": 0,
+    "total": 1
+  },
+  "results": [
+    {
+      "account_id": "129506da-87d2-43ee-9ba3-cb3f1b076fff",
+      "name": "ssosuper-02-grok.conan_180496",
+      "pool": "ssoSuper",
+      "request_id": "video-probe-fc75f813-3edd-4b27-ace3-02690ede625f",
+      "http_status": 401,
+      "video_capable": false,
+      "video_suspect": false,
+      "capability_failure": false,
+      "applied": false,
+      "error_summary": "{\"error\":{\"message\":\"Invalid authentication token\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}"
+    }
+  ]
+}

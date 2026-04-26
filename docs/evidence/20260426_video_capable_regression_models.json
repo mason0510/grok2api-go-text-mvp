@@ -1,0 +1,120 @@
+{
+  "captured_at": "2026-04-26T03:44:52.897432+00:00",
+  "method": "GET",
+  "url": "http://127.0.0.1:18035/v1/models",
+  "http_status": 200,
+  "models_count": 15,
+  "has_grok_imagine_video": true,
+  "models": [
+    "grok-3",
+    "grok-3-mini",
+    "grok-3-thinking",
+    "grok-4",
+    "grok-4-thinking",
+    "grok-4-heavy",
+    "grok-4.1-mini",
+    "grok-4.1-fast",
+    "grok-4.1-expert",
+    "grok-4.1-thinking",
+    "grok-4.20-beta",
+    "grok-imagine-1.0-fast",
+    "grok-imagine-1.0",
+    "grok-imagine-1.0-edit",
+    "grok-imagine-1.0-video"
+  ],
+  "body": {
+    "object": "list",
+    "data": [
+      {
+        "id": "grok-3",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-3-mini",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-3-thinking",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4-thinking",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4-heavy",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4.1-mini",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4.1-fast",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4.1-expert",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4.1-thinking",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-4.20-beta",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-imagine-1.0-fast",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-imagine-1.0",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-imagine-1.0-edit",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "id": "grok-imagine-1.0-video",
+        "object": "model",
+        "created": 0,
+        "owned_by": "grok2api@chenyme"
+      }
+    ]
+  }
+}

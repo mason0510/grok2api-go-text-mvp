@@ -159,7 +159,7 @@ func (r *Router) handleModels(w http.ResponseWriter, req *http.Request) {
 			"account_id", account.ID,
 			"error", err.Error(),
 		)
-		r.service.ReleaseAccount(req.Context(), account, false, 502, err.Error())
+		r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeText, false, 502, err.Error())
 		accountErrorCounter.WithLabelValues(account.ID, "5xx").Inc()
 		requestCounter.WithLabelValues("models", "502").Inc()
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "request_id": requestID})
@@ -175,7 +175,7 @@ func (r *Router) handleModels(w http.ResponseWriter, req *http.Request) {
 			"account_id", account.ID,
 			"error", readErr,
 		)
-		r.service.ReleaseAccount(req.Context(), account, false, 502, readErr.Error())
+		r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeText, false, 502, readErr.Error())
 		accountErrorCounter.WithLabelValues(account.ID, "5xx").Inc()
 		requestCounter.WithLabelValues("models", "502").Inc()
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": readErr.Error(), "request_id": requestID})
@@ -197,7 +197,7 @@ func (r *Router) handleModels(w http.ResponseWriter, req *http.Request) {
 		lastError = strings.TrimSpace(resp.Status)
 		accountErrorCounter.WithLabelValues(account.ID, statusClass(resp.StatusCode)).Inc()
 	}
-	r.service.ReleaseAccount(req.Context(), account, success, resp.StatusCode, lastError)
+	r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeText, success, resp.StatusCode, lastError)
 	r.logger.Info("models 代理完成",
 		"audit_event", "proxy_completed",
 		"request_id", requestID,
@@ -231,6 +231,8 @@ func (r *Router) acquireAccount(req *http.Request, endpoint string, purpose acco
 		"account_id", account.ID,
 		"account_pool", account.Pool,
 		"account_status", account.Status,
+		"video_capable", account.VideoCapable,
+		"video_suspect", account.VideoSuspect,
 		"in_flight", account.InFlight,
 	)
 	return account, true
@@ -293,7 +295,7 @@ func (r *Router) proxyTextRequest(w http.ResponseWriter, req *http.Request, endp
 			"account_id", account.ID,
 			"error", err.Error(),
 		)
-		r.service.ReleaseAccount(req.Context(), account, false, 502, err.Error())
+		r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeText, false, 502, err.Error())
 		accountErrorCounter.WithLabelValues(account.ID, "5xx").Inc()
 		requestCounter.WithLabelValues(endpoint, "502").Inc()
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "request_id": requestID})
@@ -321,7 +323,7 @@ func (r *Router) proxyTextRequest(w http.ResponseWriter, req *http.Request, endp
 	if !success && lastError == "" {
 		lastError = strings.TrimSpace(resp.Status)
 	}
-	r.service.ReleaseAccount(req.Context(), account, success, resp.StatusCode, lastError)
+	r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeText, success, resp.StatusCode, lastError)
 	if !success {
 		accountErrorCounter.WithLabelValues(account.ID, statusClass(resp.StatusCode)).Inc()
 	}
@@ -363,10 +365,10 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "视频请求体不能为空", "request_id": requestID})
 		return
 	}
-	account, ok := r.acquireAccount(req, "videos", accounts.RequestPurposeVideo, "no active paid video accounts")
+	account, ok := r.acquireAccount(req, "videos", accounts.RequestPurposeVideo, "no active video capable accounts")
 	if !ok {
 		requestCounter.WithLabelValues("videos", "503").Inc()
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "no active paid video accounts", "request_id": requestID})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "no active video capable accounts", "request_id": requestID})
 		return
 	}
 	resp, err := r.upstream.Videos(req.Context(), account.ID, account.AccessToken, account.ProxyURL, body, requestID)
@@ -378,13 +380,14 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 			"account_id", account.ID,
 			"error", err.Error(),
 		)
-		r.service.ReleaseAccount(req.Context(), account, false, 502, err.Error())
+		r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeVideo, false, 502, err.Error())
 		accountErrorCounter.WithLabelValues(account.ID, "5xx").Inc()
 		requestCounter.WithLabelValues("videos", "502").Inc()
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "request_id": requestID})
 		return
 	}
 	defer resp.Body.Close()
+	respBody, readErr := io.ReadAll(resp.Body)
 	copyUpstreamHeaders(w.Header(), resp.Header)
 	traceID := upstream.TraceIDFromHeaders(resp.Header)
 	if traceID != "" {
@@ -392,8 +395,22 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 	}
 	w.Header().Set("X-Upstream-Status", httpStatusLabel(resp.StatusCode))
 	w.Header().Set("X-Upstream-Account-Id", account.ID)
+	if readErr != nil {
+		r.logger.Error("读取上游视频响应失败",
+			"audit_event", "upstream_body_read_failed",
+			"request_id", requestID,
+			"endpoint", "videos",
+			"account_id", account.ID,
+			"error", readErr,
+		)
+		r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeVideo, false, 502, readErr.Error())
+		accountErrorCounter.WithLabelValues(account.ID, "5xx").Inc()
+		requestCounter.WithLabelValues("videos", "502").Inc()
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": readErr.Error(), "request_id": requestID})
+		return
+	}
 	w.WriteHeader(resp.StatusCode)
-	_, copyErr := io.Copy(w, resp.Body)
+	_, copyErr := w.Write(respBody)
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
 	}
@@ -404,9 +421,9 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 		streamInterruptCounter.WithLabelValues("videos").Inc()
 	}
 	if !success && lastError == "" {
-		lastError = strings.TrimSpace(resp.Status)
+		lastError = summarizeBodyOrStatus(respBody, resp.Status)
 	}
-	r.service.ReleaseAccount(req.Context(), account, success, resp.StatusCode, lastError)
+	r.service.ReleaseAccount(req.Context(), account, accounts.RequestPurposeVideo, success, resp.StatusCode, lastError)
 	if !success {
 		accountErrorCounter.WithLabelValues(account.ID, statusClass(resp.StatusCode)).Inc()
 	}
@@ -416,8 +433,11 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 		"endpoint", "videos",
 		"account_id", account.ID,
 		"account_pool", account.Pool,
+		"video_capable", account.VideoCapable,
+		"video_suspect", account.VideoSuspect,
 		"upstream_status", resp.StatusCode,
 		"upstream_trace_id", traceID,
+		"video_failure_class", accounts.IsVideoCapabilityFailure(resp.StatusCode, lastError),
 		"stream_interrupted", copyErr != nil,
 	)
 	upstreamCounter.WithLabelValues("videos", statusClass(resp.StatusCode)).Inc()
@@ -527,4 +547,15 @@ func normalizeOptionalString(input *string) *string {
 		return nil
 	}
 	return &trimmed
+}
+
+func summarizeBodyOrStatus(body []byte, status string) string {
+	trimmed := strings.TrimSpace(string(body))
+	if trimmed == "" {
+		return strings.TrimSpace(status)
+	}
+	if len(trimmed) > 1000 {
+		return trimmed[:1000] + "..."
+	}
+	return trimmed
 }

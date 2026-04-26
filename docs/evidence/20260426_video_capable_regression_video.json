@@ -1,0 +1,22 @@
+{
+  "captured_at": "2026-04-26T03:44:58.284063+00:00",
+  "method": "POST",
+  "url": "http://127.0.0.1:18035/v1/videos",
+  "request": {
+    "model": "grok-imagine-1.0-video",
+    "prompt": "video_capable 回归测试：一只橘猫坐在发光服务器机柜前，镜头轻微推进，电影感，6秒",
+    "seconds": 6,
+    "quality": "standard"
+  },
+  "http_status": 503,
+  "headers": {
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Request-Id": "a2a5b633-e545-4aec-81f7-c83cf42dc551",
+    "Date": "Sun, 26 Apr 2026 03:44:58 GMT",
+    "Content-Length": "97"
+  },
+  "body": {
+    "error": "no active video capable accounts",
+    "request_id": "a2a5b633-e545-4aec-81f7-c83cf42dc551"
+  }
+}

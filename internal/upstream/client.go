@@ -55,7 +55,15 @@ func (c *Client) Videos(ctx context.Context, accountID, accessToken string, prox
 	return c.do(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamVideosPath, body, "application/json", requestID)
 }
 
+func (c *Client) VideosWithAuthMode(ctx context.Context, accountID, accessToken string, proxyURL *string, body []byte, requestID string, authMode string) (*http.Response, error) {
+	return c.doWithAuthMode(ctx, accountID, accessToken, proxyURL, http.MethodPost, c.cfg.UpstreamVideosPath, body, "application/json", requestID, authMode)
+}
+
 func (c *Client) do(ctx context.Context, accountID, accessToken string, proxyURL *string, method, path string, body []byte, contentType, requestID string) (*http.Response, error) {
+	return c.doWithAuthMode(ctx, accountID, accessToken, proxyURL, method, path, body, contentType, requestID, c.cfg.UpstreamAuthMode)
+}
+
+func (c *Client) doWithAuthMode(ctx context.Context, accountID, accessToken string, proxyURL *string, method, path string, body []byte, contentType, requestID string, authMode string) (*http.Response, error) {
 	endpoint := c.cfg.UpstreamBaseURL + path
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -64,7 +72,7 @@ func (c *Client) do(ctx context.Context, accountID, accessToken string, proxyURL
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	bearer := c.resolveBearer(accessToken)
+	bearer := c.resolveBearer(accessToken, authMode)
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
@@ -95,6 +103,7 @@ func (c *Client) do(ctx context.Context, accountID, accessToken string, proxyURL
 		"account_id", accountID,
 		"method", method,
 		"path", path,
+		"auth_mode", strings.ToLower(strings.TrimSpace(authMode)),
 		"status", resp.StatusCode,
 		"latency_ms", time.Since(start).Milliseconds(),
 		"upstream_trace_id", TraceIDFromHeaders(resp.Header),
@@ -102,10 +111,10 @@ func (c *Client) do(ctx context.Context, accountID, accessToken string, proxyURL
 	return resp, nil
 }
 
-func (c *Client) resolveBearer(accessToken string) string {
+func (c *Client) resolveBearer(accessToken string, authMode string) string {
 	// 生产上游有两类：一类接受每个账号自己的 token，另一类接受统一 API key。
 	// UPSTREAM_AUTH_MODE=config 用于代理到旧 Python/OpenAI-compatible 网关，避免把 Web token 误当 Bearer 发给网关导致 401。
-	if c.cfg.UpstreamAuthMode == "config" {
+	if strings.ToLower(strings.TrimSpace(authMode)) == "config" {
 		return c.cfg.UpstreamAPIKey
 	}
 	if strings.TrimSpace(accessToken) != "" {

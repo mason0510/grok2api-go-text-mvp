@@ -29,3 +29,31 @@ func TestIsPaidVideoPool(t *testing.T) {
 		})
 	}
 }
+
+func TestIsVideoCapabilityFailure(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		httpStatus int
+		message    string
+		want       bool
+	}{
+		{name: "直接 429 视为视频能力异常", httpStatus: 429, want: true},
+		{name: "旧网关外层 502 内层 429 视为视频能力异常", httpStatus: 502, message: `{"error":{"message":"AppChatReverse: Chat failed, 429"}}`, want: true},
+		{name: "quota 视为视频能力异常", httpStatus: 502, message: "video quota exceeded", want: true},
+		{name: "unsupported 视为视频能力异常", httpStatus: 400, message: "unsupported video generation", want: true},
+		{name: "普通 500 不视为账号视频权益异常", httpStatus: 500, message: "upstream timeout", want: false},
+		{name: "空错误不视为账号视频权益异常", httpStatus: 502, message: "", want: false},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsVideoCapabilityFailure(tc.httpStatus, tc.message); got != tc.want {
+				t.Fatalf("IsVideoCapabilityFailure(%d, %q) = %v, want %v", tc.httpStatus, tc.message, got, tc.want)
+			}
+		})
+	}
+}

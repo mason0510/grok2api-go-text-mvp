@@ -1,7 +1,7 @@
 # Grok Go MVP 视频模型部署回归测试日志
 
 测试日期：2026-04-26
-文档版本：v1.1
+文档版本：v1.2
 
 ## 1. 测试目标
 
@@ -318,3 +318,244 @@ HTTP 请求完成 method=POST path=/v1/videos status=502 latency_ms=30023
 - `/v1/videos` 路径、客户端鉴权、视频账号调度、上游转发链路都已进入真实业务执行。
 - 本轮视频生成仍未通过业务验收：真实返回 `502 upstream_error`，内层为 `AppChatReverse: Chat failed, 429`。
 - 结论边界：可以说“视频模型已暴露、请求已打到上游”；不能说“视频生成可用”。
+
+## 15. 第四轮：`video_capable` 按账号实测调度回归
+
+测试日期：2026-04-26
+文档版本：v1.2
+
+### 15.1 测试目标
+
+验证视频调度不再只看 `pool=ssoSuper`，而是只选择已经通过最小 `/v1/videos` 实测并标记 `video_capable=true` 的账号。
+
+本轮具体目标：
+
+1. 每个 `ssoSuper` 账号独立执行最小 `/v1/videos` 探测；
+2. 探测成功才写入 `video_capable=true`；
+3. 探测返回 `429 / unsupported / quota` 才写入 `video_suspect=true`；
+4. 当前没有任何 `video_capable=true` 账号时，业务 `POST /v1/videos` 必须直接返回 `503 no active video capable accounts`，不能继续拿 `ssoSuper` 账号硬打上游。
+
+### 15.2 测试类型
+
+- 回归复测：远端 `go test -count=1 ./...`
+- 业务接口实测：`GET /v1/models`
+- 业务接口实测：`POST /v1/videos`
+- 后台状态核对：`GET /v1/admin/accounts`
+- 日志回溯：按 `X-Request-Id` 关联服务端审计日志
+
+### 15.3 测试环境
+
+- 本地仓库：`/Users/houzi/code/06-production-business-money-live/my-reverse-api/grok2api-go-text-mvp`
+- 远端机器：`jp-gpu-03-mason1-frp-via-us74-p6002`
+- 远端部署目录：`/home/mason1/svr/grok2api-go-text-mvp/current`
+- 远端二进制：`/home/mason1/svr/grok2api-go-text-mvp/shared/bin/grok2api-go-text-mvp`
+- 远端探测 CLI：`/home/mason1/svr/grok2api-go-text-mvp/shared/bin/probe-video-accounts`
+- 远端服务：`systemd --user grok2api-go-text-mvp.service`
+- 远端监听：`127.0.0.1:18035`
+- 上游鉴权模式：`UPSTREAM_AUTH_MODE=config`
+- 认证方式：
+  - 业务接口：`Authorization: Bearer <74/grok2api-go-text-mvp/API_KEY>`，已脱敏
+  - 后台接口：`Authorization: Bearer <74/grok2api-go-text-mvp/ADMIN_API_KEY>`，已脱敏
+
+### 15.4 执行步骤
+
+#### 15.4.1 远端测试
+
+```bash
+ssh jp-gpu-03-mason1-frp-via-us74-p6002 '
+cd /home/mason1/svr/grok2api-go-text-mvp/current
+go test -count=1 ./...
+'
+```
+
+#### 15.4.2 按账号视频能力探测
+
+先用单账号 dry-run 确认 `account` 鉴权模式真实行为：
+
+```bash
+probe-video-accounts --pool ssoSuper --auth-mode account --limit 1
+```
+
+再对全部 `ssoSuper` 账号写入探测结果：
+
+```bash
+probe-video-accounts --apply --pool ssoSuper --auth-mode account --timeout 140s --sleep 5s
+```
+
+探测请求体：
+
+```json
+{
+  "model": "grok-imagine-1.0-video",
+  "prompt": "video capability probe: a red ball rolling on a desk, cinematic, 6 seconds",
+  "seconds": 6,
+  "quality": "standard"
+}
+```
+
+#### 15.4.3 业务回归
+
+```bash
+curl -sS http://127.0.0.1:18035/v1/models \
+  -H "Authorization: Bearer <API_KEY>"
+
+curl -sS http://127.0.0.1:18035/v1/admin/accounts \
+  -H "Authorization: Bearer <ADMIN_API_KEY>"
+
+curl -sS http://127.0.0.1:18035/v1/videos \
+  -H "Authorization: Bearer <API_KEY>" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"grok-imagine-1.0-video","prompt":"video_capable 回归测试：一只橘猫坐在发光服务器机柜前，镜头轻微推进，电影感，6秒","seconds":6,"quality":"standard"}'
+```
+
+### 15.5 实际结果
+
+#### 15.5.1 远端测试结果
+
+`go test -count=1 ./...` 通过：
+
+```text
+ok github.com/houzi/grok2api-go-text-mvp/internal/accounts
+ok github.com/houzi/grok2api-go-text-mvp/internal/config
+ok github.com/houzi/grok2api-go-text-mvp/internal/httpserver
+ok github.com/houzi/grok2api-go-text-mvp/internal/liveimport
+ok github.com/houzi/grok2api-go-text-mvp/internal/upstream
+```
+
+证据：`docs/evidence/20260426_video_capable_remote_go_test.txt`
+
+#### 15.5.2 按账号探测结果
+
+单账号 dry-run：
+
+```json
+{
+  "summary": {
+    "applied": 0,
+    "capable": 0,
+    "failed_unknown": 1,
+    "suspect": 0,
+    "total": 1
+  },
+  "results": [
+    {
+      "http_status": 401,
+      "video_capable": false,
+      "video_suspect": false,
+      "error_summary": "{\"error\":{\"message\":\"Invalid authentication token\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}"
+    }
+  ]
+}
+```
+
+全量 `ssoSuper` apply：
+
+```json
+{
+  "summary": {
+    "applied": 5,
+    "capable": 0,
+    "failed_unknown": 5,
+    "suspect": 0,
+    "total": 5
+  }
+}
+```
+
+解释：
+
+- 逐账号 `--auth-mode account` 探测全部返回 `401 invalid_api_key`。
+- 这说明当前旧 Python/OpenAI-compatible 上游不接受 Go 账号池里的单账号 token 作为 Bearer。
+- `401 invalid_api_key` 不是 `429 / unsupported / quota`，所以不应标记 `video_suspect=true`，也不应标记 `video_capable=true`。
+
+证据：
+
+```text
+docs/evidence/20260426_video_probe_accounts_account_dryrun_limit1.json
+docs/evidence/20260426_video_probe_accounts_account_dryrun_limit1.stderr.log
+docs/evidence/20260426_video_probe_accounts_account_apply.json
+docs/evidence/20260426_video_probe_accounts_account_apply.stderr.log
+```
+
+#### 15.5.3 账号状态核对
+
+`GET /v1/admin/accounts` 返回 `200`，过滤 `pool=ssoSuper` 后共 5 个账号：
+
+```text
+video_capable=false: 5
+video_suspect=false: 5
+video_checked_at: 均已更新到本轮探测时间
+video_last_error: 均为 401 invalid_api_key 摘要
+fail_count: 均为 0
+video_fail_count: 均为 1
+```
+
+关键点：本轮探测失败只写入视频维度 `video_fail_count/video_last_error`，没有污染通用文本调度的 `fail_count`。
+
+证据：`docs/evidence/20260426_video_capable_accounts_state.json`
+
+#### 15.5.4 业务接口回归
+
+| 接口 | HTTP 状态 | 关键结果 | 证据 |
+|---|---:|---|---|
+| `GET /v1/models` | `200` | `models_count=15`，包含 `grok-imagine-1.0-video` | `docs/evidence/20260426_video_capable_regression_models.json` |
+| `POST /v1/videos` | `503` | `error=no active video capable accounts`，`X-Request-Id=a2a5b633-e545-4aec-81f7-c83cf42dc551` | `docs/evidence/20260426_video_capable_regression_video.json` |
+
+视频回归响应片段：
+
+```json
+{
+  "http_status": 503,
+  "headers": {
+    "X-Request-Id": "a2a5b633-e545-4aec-81f7-c83cf42dc551"
+  },
+  "body": {
+    "error": "no active video capable accounts",
+    "request_id": "a2a5b633-e545-4aec-81f7-c83cf42dc551"
+  }
+}
+```
+
+### 15.6 日志证据
+
+按 `X-Request-Id=a2a5b633-e545-4aec-81f7-c83cf42dc551` 回溯：
+
+```text
+audit_event=account_acquire_failed
+endpoint=videos
+purpose=video
+public_error=no active video capable accounts
+error=no rows in result set
+method=POST path=/v1/videos status=503 latency_ms=3
+```
+
+完整日志证据：`docs/evidence/20260426_video_capable_regression_logs.txt`
+
+### 15.7 结论
+
+- 已完成“每个 `ssoSuper` 账号单独打一条最小 `/v1/videos`”的真实探测。
+- 当前 5 个 `ssoSuper` 账号在 `--auth-mode account` 下全部返回 `401 invalid_api_key`，没有任何账号可被安全标记为 `video_capable=true`。
+- 视频调度已从“只看 `pool=ssoSuper`”改为“必须 `video_capable=true AND video_suspect=false`”。
+- 当前没有 `video_capable=true` 账号时，`POST /v1/videos` 返回 `503 no active video capable accounts`，不会再误用 `ssoSuper` 账号继续硬打上游并制造 502/429 噪音。
+- 本轮修复结论是：视频调度稳定性通过；视频生成业务本身尚未通过，因为当前没有逐账号实测可用的视频账号。
+
+### 15.8 失败信息
+
+| 失败阶段 | 真实错误 | 是否复现 | 判断 |
+|---|---|---:|---|
+| 逐账号视频能力探测 | `401 invalid_api_key` | 是，5/5 | 当前上游架构不支持用 Go 账号池单账号 token 直打旧 Python/OpenAI-compatible `/v1/videos` |
+| 视频业务回归 | `503 no active video capable accounts` | 是 | 预期内保护性拒绝，证明调度不再只看 `pool=ssoSuper` |
+
+### 15.9 证据位置
+
+```text
+docs/evidence/20260426_video_capable_remote_go_test.txt
+docs/evidence/20260426_video_probe_accounts_account_dryrun_limit1.json
+docs/evidence/20260426_video_probe_accounts_account_dryrun_limit1.stderr.log
+docs/evidence/20260426_video_probe_accounts_account_apply.json
+docs/evidence/20260426_video_probe_accounts_account_apply.stderr.log
+docs/evidence/20260426_video_capable_accounts_state.json
+docs/evidence/20260426_video_capable_regression_models.json
+docs/evidence/20260426_video_capable_regression_video.json
+docs/evidence/20260426_video_capable_regression_logs.txt
+```
