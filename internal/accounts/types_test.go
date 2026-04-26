@@ -57,3 +57,29 @@ func TestIsVideoCapabilityFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveVideoAllowedAccountNames(t *testing.T) {
+	t.Parallel()
+
+	got := resolveVideoAllowedAccountNames([]string{" ssosuper-01-arshtierardi83 ", "", "ssosuper-05-gravoi.rokel62", "ssosuper-01-arshtierardi83"})
+	want := []string{"ssosuper-01-arshtierardi83", "ssosuper-05-gravoi.rokel62"}
+	if len(got) != len(want) {
+		t.Fatalf("resolveVideoAllowedAccountNames length = %d, want %d: %#v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("resolveVideoAllowedAccountNames[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestResolveVideoAllowedAccountNamesFailClosed(t *testing.T) {
+	t.Parallel()
+
+	if got := resolveVideoAllowedAccountNames(); len(got) != 0 {
+		t.Fatalf("resolveVideoAllowedAccountNames() = %#v, want empty", got)
+	}
+	if got := resolveVideoAllowedAccountNames([]string{"", "   "}); len(got) != 0 {
+		t.Fatalf("resolveVideoAllowedAccountNames(blank) = %#v, want empty", got)
+	}
+}

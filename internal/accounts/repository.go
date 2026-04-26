@@ -26,6 +26,30 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+// resolveVideoAllowedAccountNames 解析视频账号 allowlist。
+//
+// 视频生成必须按已验证账号名白名单调度；传入空列表时保持 fail closed，
+// 让 SQL 的 ANY('{}') 不匹配任何账号，避免误把普通 ssoSuper 账号拉入视频链路。
+func resolveVideoAllowedAccountNames(values ...[]string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	seen := make(map[string]struct{}, len(values[0]))
+	result := make([]string, 0, len(values[0]))
+	for _, value := range values[0] {
+		name := strings.TrimSpace(value)
+		if name == "" {
+			continue
+		}
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		result = append(result, name)
+	}
+	return result
+}
+
 func (r *Repository) Ping(ctx context.Context) error {
 	return r.pool.Ping(ctx)
 }
@@ -141,7 +165,7 @@ func (r *Repository) Update(ctx context.Context, accountID string, input Account
 	return scanAccount(row)
 }
 
-func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpose) (Account, error) {
+func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpose, videoAllowedAccountNames ...[]string) (Account, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return Account{}, err
@@ -170,13 +194,16 @@ func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpo
 		          a.video_checked_at, a.video_last_error, a.video_success_count, a.video_fail_count,
 		          a.created_at, a.updated_at
 	`
+	args := []any{}
 	if purpose.RequiresPaidPool() {
+		allowedNames := resolveVideoAllowedAccountNames(videoAllowedAccountNames...)
 		query = `
 			WITH picked AS (
 				SELECT id
 				FROM accounts
 				WHERE status = 'active'
 				  AND isolated = false
+				  AND name = ANY($1::text[])
 				  AND POSITION('basic' IN LOWER(COALESCE(pool, ''))) = 0
 				  AND POSITION('free' IN LOWER(COALESCE(pool, ''))) = 0
 				  AND (
@@ -204,8 +231,9 @@ func (r *Repository) AcquireForRequest(ctx context.Context, purpose RequestPurpo
 			          a.video_checked_at, a.video_last_error, a.video_success_count, a.video_fail_count,
 			          a.created_at, a.updated_at
 		`
+		args = append(args, allowedNames)
 	}
-	row := tx.QueryRow(ctx, query)
+	row := tx.QueryRow(ctx, query, args...)
 	account, err := scanAccount(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

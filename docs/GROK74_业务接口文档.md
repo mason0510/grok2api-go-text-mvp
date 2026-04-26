@@ -1,7 +1,7 @@
 # Grok74 业务接口文档
 
 测试日期：2026-04-26
-文档版本：v1.1
+文档版本：v1.2
 
 ## 1. 文档范围
 
@@ -622,8 +622,9 @@ curl -sS https://grok74.tap365.org/v1/videos \
 
 调度口径：
 
-- 视频生成只应选择 `video_capable=true AND video_suspect=false` 的账号；
-- 截至 2026-04-26 本轮 token+proxy 实测，当前只有 2 个账号允许进入视频调度候选：`ssosuper-01-arshtierardi83`、`ssosuper-05-gravoi.rokel62`；
+- 视频生成运行时强制选择 `VIDEO_ALLOWED_ACCOUNT_NAMES` 白名单内账号，并继续要求 `video_capable=true AND video_suspect=false`；
+- 当前默认白名单只有 2 个账号：`ssosuper-01-arshtierardi83`、`ssosuper-05-gravoi.rokel62`；
+- 截至 2026-04-26 本轮 token+proxy 实测，只有这 2 个账号允许进入视频调度候选；
 - `ssoSuper` 池不能天然等同于“视频可用池”；
 - 429、unsupported、quota 类返回应标记为 `video_suspect` 或临时隔离，避免继续参与视频调度。
 
@@ -765,12 +766,19 @@ curl -O https://grok74.tap365.org/v1/files/video/example.mp4
 |---|---|---:|---:|---:|---:|
 | `ssoSuper` | `account.access_token + account.proxy_url`，`grok-web-curl-cffi` | 5 | 2 | 3 | 0 |
 
-当前允许进入视频调度候选的账号备注：
+当前运行时允许进入视频调度候选的账号：
 
 | 账号 | 状态 | 调度口径 |
 |---|---|---|
 | `ssosuper-01-arshtierardi83` | `video_capable=true` / `video_suspect=false` | 允许进入 `/v1/videos` 候选池 |
 | `ssosuper-05-gravoi.rokel62` | `video_capable=true` / `video_suspect=false` | 允许进入 `/v1/videos` 候选池 |
+
+运行时实现口径：
+
+- 配置项：`VIDEO_ALLOWED_ACCOUNT_NAMES`，默认值为 `ssosuper-01-arshtierardi83,ssosuper-05-gravoi.rokel62`；
+- 代码路径：`internal/accounts/service.go` 将视频请求 allowlist 传入 `internal/accounts/repository.go`；
+- SQL 选择条件：视频请求必须同时满足 `name = ANY($1::text[])`、付费池判断、`video_capable = true`、`video_suspect = false`；
+- 配置或传参为空时保持 fail closed，不会自动退回到全量 `ssoSuper` 池。
 
 账号探测证据：
 

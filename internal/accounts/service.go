@@ -26,7 +26,7 @@ func NewService(cfg config.Config, logger *slog.Logger, repo *Repository, redisC
 }
 
 func (s *Service) AcquireAccount(ctx context.Context, purpose RequestPurpose) (Account, error) {
-	account, err := s.repo.AcquireForRequest(ctx, purpose)
+	account, err := s.repo.AcquireForRequest(ctx, purpose, s.videoAllowedAccountNamesForPurpose(purpose))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Account{}, err
@@ -34,6 +34,16 @@ func (s *Service) AcquireAccount(ctx context.Context, purpose RequestPurpose) (A
 		return Account{}, err
 	}
 	return account, nil
+}
+
+// videoAllowedAccountNamesForPurpose 返回当前请求目的对应的账号白名单。
+//
+// 视频请求必须强制走已验证账号 allowlist；文本请求保持普通调度，不传任何账号名约束。
+func (s *Service) videoAllowedAccountNamesForPurpose(purpose RequestPurpose) []string {
+	if purpose != RequestPurposeVideo {
+		return nil
+	}
+	return s.cfg.VideoAllowedAccountNames
 }
 
 func (s *Service) ReleaseAccount(ctx context.Context, account Account, purpose RequestPurpose, success bool, upstreamStatus int, lastError string) {

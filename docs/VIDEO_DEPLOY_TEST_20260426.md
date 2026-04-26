@@ -1,7 +1,7 @@
 # Grok Go MVP 视频模型部署回归测试日志
 
 测试日期：2026-04-26
-文档版本：v1.3
+文档版本：v1.4
 
 ## 1. 测试目标
 
@@ -563,7 +563,7 @@ docs/evidence/20260426_video_capable_regression_logs.txt
 ## 16. 第五轮：纠正账号视频能力探测口径后的 token+proxy 回归
 
 测试日期：2026-04-26
-文档版本：v1.3
+文档版本：v1.4
 
 ### 16.1 本轮纠偏结论
 
@@ -711,7 +711,7 @@ curl http://127.0.0.1:18035/v1/videos \
 
 关键点：`method_error=0`，说明这次不再是 Docker socket / helper 执行失败；429 是 Grok Web 真实业务返回。
 
-备注：当前视频调度只允许从 `video_capable=true AND video_suspect=false` 的账号里筛选；按本轮实测，实际只有 `ssosuper-01-arshtierardi83` 与 `ssosuper-05-gravoi.rokel62` 这 2 个账号进入视频候选池，其余 3 个 `ssoSuper` 账号已因真实 429 标记为 `video_suspect=true`，不得参与视频调度。
+备注：当前视频调度不是“文档备注”，而是运行时强约束：先由 `VIDEO_ALLOWED_ACCOUNT_NAMES` 限定账号名，只允许 `ssosuper-01-arshtierardi83` 与 `ssosuper-05-gravoi.rokel62`，再叠加 `video_capable=true AND video_suspect=false`；其余 3 个 `ssoSuper` 账号已因真实 429 标记为 `video_suspect=true`，即使同属 `ssoSuper` 也不得参与视频调度。
 
 证据：
 
@@ -790,3 +790,53 @@ docs/evidence/20260426_gateway_image_after_token_proxy_probe.summary.json
 docs/evidence/20260426_gateway_image_grok_imagine_after_token_proxy_probe.summary.json
 docs/evidence/20260426_gateway_video_after_token_proxy_probe.summary.json
 ```
+
+
+## 17. 第五轮：视频运行时账号 allowlist 强约束
+
+测试日期：2026-04-26
+文档版本：v1.4
+
+### 17.1 测试目标
+
+验证代码层视频选号不再只依赖 `pool=ssoSuper` 或只靠文档备注，而是在运行时强制只从以下两个已验证账号里选择：
+
+- `ssosuper-01-arshtierardi83`
+- `ssosuper-05-gravoi.rokel62`
+
+### 17.2 实现口径
+
+- 新增配置：`VIDEO_ALLOWED_ACCOUNT_NAMES`；
+- 默认值：`ssosuper-01-arshtierardi83,ssosuper-05-gravoi.rokel62`；
+- 入口：`internal/accounts/service.go` 在 `RequestPurposeVideo` 时把 allowlist 传给仓库层；
+- SQL：`internal/accounts/repository.go` 视频请求增加 `name = ANY($1::text[])`，并继续要求：
+  - `status='active'`；
+  - `isolated=false`；
+  - 排除 `basic/free`；
+  - 付费池判断通过；
+  - `video_capable=true`；
+  - `video_suspect=false`。
+
+### 17.3 本地回归
+
+执行命令：
+
+```bash
+go test ./...
+```
+
+实际结果：
+
+```text
+ok   github.com/houzi/grok2api-go-text-mvp/internal/accounts
+ok   github.com/houzi/grok2api-go-text-mvp/internal/config
+ok   github.com/houzi/grok2api-go-text-mvp/internal/httpserver
+ok   github.com/houzi/grok2api-go-text-mvp/internal/liveimport
+ok   github.com/houzi/grok2api-go-text-mvp/internal/upstream
+```
+
+### 17.4 当前结论
+
+本地代码已完成视频账号强约束：`/v1/videos` 调度阶段只能命中 `ssosuper-01-arshtierardi83` 与 `ssosuper-05-gravoi.rokel62` 这两个名字，并且还必须同时满足视频能力字段。
+
+注意：本节当前记录的是本地代码回归；线上重新部署后的业务 `curl /v1/videos` 结果需另追加真实响应和日志证据。
