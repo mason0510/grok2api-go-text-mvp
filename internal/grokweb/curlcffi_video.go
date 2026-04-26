@@ -55,6 +55,7 @@ type curlCFFIHelperResponse struct {
 	VideoCapable     bool   `json:"video_capable"`
 	ProbeMethodError bool   `json:"probe_method_error"`
 	VideoURLPresent  bool   `json:"video_url_present"`
+	StreamLineCount  int    `json:"stream_line_count"`
 	Error            string `json:"error"`
 }
 
@@ -157,11 +158,13 @@ func GenerateVideoWithCurlCFFI(ctx context.Context, logger *slog.Logger, req Cur
 		"audit_event", "grok_web_curlcffi_video_completed",
 		"request_id", req.RequestID,
 		"account_id", req.AccountID,
+		"account_name", req.AccountName,
 		"http_status", result.HTTPStatus,
 		"media_status", result.MediaStatus,
 		"chat_status", result.ChatStatus,
 		"video_url_present", result.VideoURL != "",
 		"probe_method_error", result.ProbeMethodError,
+		"stream_line_count", helperResp.StreamLineCount,
 		"latency_ms", time.Since(start).Milliseconds(),
 	)
 	return result

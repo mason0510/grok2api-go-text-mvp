@@ -11,7 +11,9 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,6 +29,7 @@ type probeOutput struct {
 	Apply       bool                `json:"apply"`
 	Pool        string              `json:"pool"`
 	Limit       int                 `json:"limit"`
+	Concurrency int                 `json:"concurrency"`
 	AuthMode    string              `json:"auth_mode"`
 	ProbeMethod string              `json:"probe_method"`
 	Summary     map[string]int      `json:"summary"`
@@ -46,6 +49,7 @@ type probeOutputResult struct {
 	ProbeMethodError   bool   `json:"probe_method_error"`
 	ApplySkippedReason string `json:"apply_skipped_reason,omitempty"`
 	VideoURLPresent    bool   `json:"video_url_present"`
+	StreamLineCount    int    `json:"stream_line_count"`
 	Applied            bool   `json:"applied"`
 	ErrorSummary       string `json:"error_summary,omitempty"`
 }
@@ -55,6 +59,7 @@ func main() {
 		apply            = flag.Bool("apply", false, "是否把探测结果写入 accounts.video_capable/video_suspect")
 		poolName         = flag.String("pool", "ssoSuper", "只探测指定账号池；传空字符串表示全部 paid/super 候选")
 		limit            = flag.Int("limit", 0, "最多探测多少个账号；0 表示不限制")
+		concurrency      = flag.Int("concurrency", 1, "视频账号探测批并发；建议 1-2，避免同时过多撞上游")
 		sleepDur         = flag.Duration("sleep", 5*time.Second, "每个账号探测后的串行等待时间，避免连续撞上游限流")
 		timeout          = flag.Duration("timeout", 140*time.Second, "单个视频探测请求超时时间")
 		authMode         = flag.String("auth-mode", "", "探测上游鉴权模式：留空使用 UPSTREAM_AUTH_MODE；可选 account/config")
@@ -127,6 +132,7 @@ func main() {
 	upstreamClient := upstream.NewClient(cfg, logger)
 	grokWebClient := grokweb.NewClient(*timeout, logger)
 	results := make([]probeOutputResult, 0, len(candidates))
+	selectedConcurrency := normalizeProbeConcurrency(*concurrency)
 	summary := map[string]int{
 		"total":          len(candidates),
 		"capable":        0,
@@ -137,53 +143,71 @@ func main() {
 		"applied":        0,
 	}
 
-	for index, account := range candidates {
-		result := runProbe(ctx, upstreamClient, grokWebClient, account, selectedAuthMode, selectedProbeMethod, *curlCFFIPython, *curlCFFIHelper, *timeout)
-		if *apply {
-			if !canApplyResult(result) {
-				if result.ApplySkippedReason == "" {
-					result.ApplySkippedReason = "探测结果不能安全反写单账号视频能力"
+	logger.Info("视频账号探测开始",
+		"audit_event", "video_account_probe_started",
+		"pool", strings.TrimSpace(*poolName),
+		"total_candidates", len(candidates),
+		"concurrency", selectedConcurrency,
+		"sleep_ms", (*sleepDur).Milliseconds(),
+		"auth_mode", selectedAuthMode,
+		"probe_method", selectedProbeMethod,
+	)
+
+	for batchStart := 0; batchStart < len(candidates); batchStart += selectedConcurrency {
+		batchEnd := minInt(batchStart+selectedConcurrency, len(candidates))
+		batch := slices.Clone(candidates[batchStart:batchEnd])
+		batchResults := runProbeBatch(ctx, upstreamClient, grokWebClient, batch, selectedAuthMode, selectedProbeMethod, *curlCFFIPython, *curlCFFIHelper, *timeout)
+		for index, account := range batch {
+			result := batchResults[index]
+			if *apply {
+				if !canApplyResult(result) {
+					if result.ApplySkippedReason == "" {
+						result.ApplySkippedReason = "探测结果不能安全反写单账号视频能力"
+					}
+					summary["skipped_apply"]++
+				} else if err := repo.UpdateVideoProbeResult(ctx, account.ID, accounts.VideoProbeResult{
+					HTTPStatus: result.HTTPStatus,
+					Capable:    result.VideoCapable,
+					Suspect:    result.VideoSuspect,
+					Error:      result.ErrorSummary,
+				}); err != nil {
+					result.ErrorSummary = appendSummary(result.ErrorSummary, "写入探测结果失败: "+err.Error())
+				} else {
+					result.Applied = true
+					summary["applied"]++
 				}
-				summary["skipped_apply"]++
-			} else if err := repo.UpdateVideoProbeResult(ctx, account.ID, accounts.VideoProbeResult{
-				HTTPStatus: result.HTTPStatus,
-				Capable:    result.VideoCapable,
-				Suspect:    result.VideoSuspect,
-				Error:      result.ErrorSummary,
-			}); err != nil {
-				result.ErrorSummary = appendSummary(result.ErrorSummary, "写入探测结果失败: "+err.Error())
-			} else {
-				result.Applied = true
-				summary["applied"]++
 			}
+			if result.ProbeMethodError {
+				summary["method_error"]++
+			}
+			if result.VideoCapable {
+				summary["capable"]++
+			} else if result.VideoSuspect {
+				summary["suspect"]++
+			} else {
+				summary["failed_unknown"]++
+			}
+			results = append(results, result)
+			logger.Info("视频账号探测完成",
+				"audit_event", "video_account_probe_completed",
+				"account_id", result.AccountID,
+				"account_name", result.Name,
+				"account_pool", result.Pool,
+				"request_id", result.RequestID,
+				"auth_mode", selectedAuthMode,
+				"probe_method", result.ProbeMethod,
+				"probe_method_error", result.ProbeMethodError,
+				"http_status", result.HTTPStatus,
+				"video_capable", result.VideoCapable,
+				"video_suspect", result.VideoSuspect,
+				"capability_failure", result.CapabilityFailure,
+				"video_url_present", result.VideoURLPresent,
+				"stream_line_count", result.StreamLineCount,
+				"applied", result.Applied,
+				"error_summary", result.ErrorSummary,
+			)
 		}
-		if result.ProbeMethodError {
-			summary["method_error"]++
-		}
-		if result.VideoCapable {
-			summary["capable"]++
-		} else if result.VideoSuspect {
-			summary["suspect"]++
-		} else {
-			summary["failed_unknown"]++
-		}
-		results = append(results, result)
-		logger.Info("视频账号探测完成",
-			"audit_event", "video_account_probe_completed",
-			"account_id", result.AccountID,
-			"account_pool", result.Pool,
-			"request_id", result.RequestID,
-			"auth_mode", selectedAuthMode,
-			"probe_method", result.ProbeMethod,
-			"probe_method_error", result.ProbeMethodError,
-			"http_status", result.HTTPStatus,
-			"video_capable", result.VideoCapable,
-			"video_suspect", result.VideoSuspect,
-			"capability_failure", result.CapabilityFailure,
-			"applied", result.Applied,
-			"error_summary", result.ErrorSummary,
-		)
-		if index < len(candidates)-1 && *sleepDur > 0 {
+		if batchEnd < len(candidates) && *sleepDur > 0 {
 			time.Sleep(*sleepDur)
 		}
 	}
@@ -193,6 +217,7 @@ func main() {
 		Apply:       *apply,
 		Pool:        strings.TrimSpace(*poolName),
 		Limit:       *limit,
+		Concurrency: selectedConcurrency,
 		AuthMode:    selectedAuthMode,
 		ProbeMethod: selectedProbeMethod,
 		Summary:     summary,
@@ -227,6 +252,43 @@ func runProbe(parent context.Context, upstreamClient *upstream.Client, grokWebCl
 	}
 }
 
+func runProbeBatch(parent context.Context, upstreamClient *upstream.Client, grokWebClient *grokweb.Client, batch []accounts.Account, authMode string, probeMethod string, curlCFFIPython string, curlCFFIHelper string, timeout time.Duration) []probeOutputResult {
+	return runProbeBatchWithRunner(batch, func(account accounts.Account) probeOutputResult {
+		return runProbe(parent, upstreamClient, grokWebClient, account, authMode, probeMethod, curlCFFIPython, curlCFFIHelper, timeout)
+	})
+}
+
+func runProbeBatchWithRunner(batch []accounts.Account, runner func(account accounts.Account) probeOutputResult) []probeOutputResult {
+	results := make([]probeOutputResult, len(batch))
+	var waitGroup sync.WaitGroup
+	for index, account := range batch {
+		waitGroup.Add(1)
+		go func(index int, account accounts.Account) {
+			defer waitGroup.Done()
+			results[index] = runner(account)
+		}(index, account)
+	}
+	waitGroup.Wait()
+	return results
+}
+
+func normalizeProbeConcurrency(value int) int {
+	if value <= 0 {
+		return 1
+	}
+	if value > 2 {
+		return 2
+	}
+	return value
+}
+
+func minInt(left int, right int) int {
+	if left < right {
+		return left
+	}
+	return right
+}
+
 type curlCFFIProbeResponse struct {
 	ProbeMethod      string `json:"probe_method"`
 	AccountID        string `json:"account_id"`
@@ -238,6 +300,7 @@ type curlCFFIProbeResponse struct {
 	VideoCapable     bool   `json:"video_capable"`
 	ProbeMethodError bool   `json:"probe_method_error"`
 	VideoURLPresent  bool   `json:"video_url_present"`
+	StreamLineCount  int    `json:"stream_line_count"`
 	Error            string `json:"error"`
 }
 
@@ -323,6 +386,7 @@ func runGrokWebCurlCFFIProbe(parent context.Context, account accounts.Account, p
 		ProbeMethod:       "grok-web-curl-cffi",
 		ProbeMethodError:  probeResp.ProbeMethodError,
 		VideoURLPresent:   probeResp.VideoURLPresent,
+		StreamLineCount:   probeResp.StreamLineCount,
 		ErrorSummary:      nonSuccessSummary(probeResp.VideoCapable && probeResp.VideoURLPresent && !probeResp.ProbeMethodError, probeResp.Error),
 	}
 	if runErr != nil && !result.ProbeMethodError {

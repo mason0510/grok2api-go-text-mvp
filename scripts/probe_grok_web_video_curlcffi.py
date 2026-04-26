@@ -239,6 +239,7 @@ async def _probe(payload: dict[str, Any]) -> dict[str, Any]:
         "video_url": "",
         "video_capable": False,
         "probe_method_error": False,
+        "stream_line_count": 0,
         "error": "",
     }
 
@@ -321,9 +322,10 @@ async def _probe(payload: dict[str, Any]) -> dict[str, Any]:
                 if result["video_url"]:
                     result["video_capable"] = True
                     break
-            if line_count >= 4000:
-                break
         result["stream_line_count"] = line_count
+        if result["video_url_present"] and not result["video_url"]:
+            result["probe_method_error"] = True
+            result["error"] = "app-chat 视频流出现 videoUrl 字段但未解析到有效 URL"
         if not result["video_url_present"]:
             result["probe_method_error"] = True
             result["error"] = "app-chat 视频流未返回 videoUrl"
