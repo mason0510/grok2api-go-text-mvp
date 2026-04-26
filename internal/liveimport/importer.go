@@ -129,13 +129,14 @@ func BuildAccounts(tokens TokensResponse, cfg ConfigResponse) ([]ImportedAccount
 				Pool:  pool,
 				Label: label,
 				Account: accounts.Account{
-					ID:          uuid.NewString(),
-					Name:        name,
-					AccessToken: strings.TrimSpace(item.Token),
-					Pool:        pool,
-					ProxyURL:    ptr(proxy),
-					Status:      status,
-					Isolated:    isolated,
+					ID:              uuid.NewString(),
+					Name:            name,
+					AccessToken:     strings.TrimSpace(item.Token),
+					Pool:            pool,
+					ProxyURL:        ptr(proxy),
+					Status:          status,
+					Isolated:        isolated,
+					VideoRemarkHint: accounts.HasVideoRemarkHint(item.Note),
 				},
 			})
 			summary.TotalAccounts++

@@ -238,6 +238,7 @@ func (r *Router) acquireAccount(req *http.Request, endpoint string, purpose acco
 		"account_status", account.Status,
 		"video_capable", account.VideoCapable,
 		"video_suspect", account.VideoSuspect,
+		"video_remark_hint", account.VideoRemarkHint,
 		"in_flight", account.InFlight,
 	)
 	return account, true
@@ -544,6 +545,7 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 				"account_pool", account.Pool,
 				"video_capable", account.VideoCapable,
 				"video_suspect", account.VideoSuspect,
+				"video_remark_hint", account.VideoRemarkHint,
 				"upstream_status", result.HTTPStatus,
 				"video_url_present", true,
 				"stream_interrupted", writeErr != nil,
@@ -568,6 +570,7 @@ func (r *Router) proxyVideoRequest(w http.ResponseWriter, req *http.Request) {
 		"account_pool", account.Pool,
 		"video_capable", account.VideoCapable,
 		"video_suspect", account.VideoSuspect,
+		"video_remark_hint", account.VideoRemarkHint,
 		"upstream_status", result.HTTPStatus,
 		"http_status", statusCode,
 		"video_url_present", result.VideoURLPresent,

@@ -44,6 +44,7 @@ type probeOutputResult struct {
 	HTTPStatus         int    `json:"http_status"`
 	VideoCapable       bool   `json:"video_capable"`
 	VideoSuspect       bool   `json:"video_suspect"`
+	VideoRemarkHint    bool   `json:"video_remark_hint"`
 	CapabilityFailure  bool   `json:"capability_failure"`
 	ProbeMethod        string `json:"probe_method"`
 	ProbeMethodError   bool   `json:"probe_method_error"`
@@ -159,6 +160,7 @@ func main() {
 		batchResults := runProbeBatch(ctx, upstreamClient, grokWebClient, batch, selectedAuthMode, selectedProbeMethod, *curlCFFIPython, *curlCFFIHelper, *timeout)
 		for index, account := range batch {
 			result := batchResults[index]
+			result.VideoRemarkHint = account.VideoRemarkHint
 			if *apply {
 				if !canApplyResult(result) {
 					if result.ApplySkippedReason == "" {
@@ -200,6 +202,7 @@ func main() {
 				"http_status", result.HTTPStatus,
 				"video_capable", result.VideoCapable,
 				"video_suspect", result.VideoSuspect,
+				"video_remark_hint", result.VideoRemarkHint,
 				"capability_failure", result.CapabilityFailure,
 				"video_url_present", result.VideoURLPresent,
 				"stream_line_count", result.StreamLineCount,

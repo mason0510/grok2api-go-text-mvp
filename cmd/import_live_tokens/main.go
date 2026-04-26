@@ -101,11 +101,12 @@ func preview(items []liveimport.ImportedAccount) []map[string]any {
 			proxyHost = maskProxy(*item.Account.ProxyURL)
 		}
 		result = append(result, map[string]any{
-			"name":       item.Account.Name,
-			"pool":       item.Account.Pool,
-			"status":     item.Account.Status,
-			"proxy_host": proxyHost,
-			"token_mask": maskToken(item.Account.AccessToken),
+			"name":              item.Account.Name,
+			"pool":              item.Account.Pool,
+			"status":            item.Account.Status,
+			"proxy_host":        proxyHost,
+			"token_mask":        maskToken(item.Account.AccessToken),
+			"video_remark_hint": item.Account.VideoRemarkHint,
 		})
 	}
 	return result

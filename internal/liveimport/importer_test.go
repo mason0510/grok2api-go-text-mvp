@@ -68,5 +68,41 @@ func TestBuildAccounts_MapsOrderedPoolsAndDisabledBasic(t *testing.T) {
 		if got.ProxyURL == nil || *got.ProxyURL != tt.proxyURL {
 			t.Fatalf("imported[%d].ProxyURL = %v, want %q", tt.index, got.ProxyURL, tt.proxyURL)
 		}
+		if got.VideoRemarkHint {
+			t.Fatalf("imported[%d].VideoRemarkHint = true, want false", tt.index)
+		}
+	}
+}
+
+func TestBuildAccounts_SetsVideoRemarkHintFromNote(t *testing.T) {
+	tokens := TokensResponse{
+		Tokens: map[string][]LiveToken{
+			"ssoSuper": {
+				{Token: "super-1", Note: "video capable account", Status: "active"},
+				{Token: "super-2", Note: "plain account", Status: "active"},
+			},
+		},
+		PoolActive: map[string]bool{
+			"ssoSuper": true,
+		},
+	}
+	cfg := ConfigResponse{
+		Proxy: ProxyConfig{
+			BaseProxyURL: []string{"https://proxy-1.example.com:443"},
+		},
+	}
+
+	imported, _, err := BuildAccounts(tokens, cfg)
+	if err != nil {
+		t.Fatalf("BuildAccounts 返回错误: %v", err)
+	}
+	if len(imported) != 2 {
+		t.Fatalf("len(imported) = %d, want 2", len(imported))
+	}
+	if !imported[0].Account.VideoRemarkHint {
+		t.Fatalf("imported[0].Account.VideoRemarkHint = false, want true")
+	}
+	if imported[1].Account.VideoRemarkHint {
+		t.Fatalf("imported[1].Account.VideoRemarkHint = true, want false")
 	}
 }

@@ -33,6 +33,7 @@ type Account struct {
 	LastUsedAt        *time.Time `json:"last_used_at,omitempty"`
 	VideoCapable      bool       `json:"video_capable"`
 	VideoSuspect      bool       `json:"video_suspect"`
+	VideoRemarkHint   bool       `json:"video_remark_hint"`
 	VideoCheckedAt    *time.Time `json:"video_checked_at,omitempty"`
 	VideoLastError    *string    `json:"video_last_error,omitempty"`
 	VideoSuccessCount int64      `json:"video_success_count"`
