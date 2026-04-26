@@ -19,6 +19,7 @@ type Config struct {
 	AdminAPIKey           string
 	UpstreamBaseURL       string
 	UpstreamAPIKey        string
+	UpstreamAuthMode      string
 	UpstreamModelsPath    string
 	UpstreamChatPath      string
 	UpstreamResponsesPath string
@@ -42,6 +43,7 @@ func Load() (Config, error) {
 		AdminAPIKey:           strings.TrimSpace(os.Getenv("ADMIN_API_KEY")),
 		UpstreamBaseURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("UPSTREAM_BASE_URL")), "/"),
 		UpstreamAPIKey:        strings.TrimSpace(os.Getenv("UPSTREAM_API_KEY")),
+		UpstreamAuthMode:      strings.ToLower(getenv("UPSTREAM_AUTH_MODE", "account")),
 		UpstreamModelsPath:    getenv("UPSTREAM_MODELS_PATH", "/v1/models"),
 		UpstreamChatPath:      getenv("UPSTREAM_CHAT_COMPLETIONS_PATH", "/v1/chat/completions"),
 		UpstreamResponsesPath: getenv("UPSTREAM_RESPONSES_PATH", "/v1/responses"),
@@ -61,6 +63,14 @@ func Load() (Config, error) {
 	}
 	if cfg.UpstreamBaseURL == "" {
 		return Config{}, errors.New("缺少 UPSTREAM_BASE_URL")
+	}
+	switch cfg.UpstreamAuthMode {
+	case "account", "config":
+	default:
+		return Config{}, errors.New("UPSTREAM_AUTH_MODE 只能是 account 或 config")
+	}
+	if cfg.UpstreamAuthMode == "config" && cfg.UpstreamAPIKey == "" {
+		return Config{}, errors.New("UPSTREAM_AUTH_MODE=config 时必须配置 UPSTREAM_API_KEY")
 	}
 	if len(cfg.APIKeys) == 0 {
 		return Config{}, errors.New("缺少 API_KEY 或 API_KEYS")

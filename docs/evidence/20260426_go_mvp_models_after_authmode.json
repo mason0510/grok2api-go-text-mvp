@@ -1,0 +1,78 @@
+{
+  "captured_at": "2026-04-26T02:47:50Z",
+  "target": "http://127.0.0.1:18035/v1/models",
+  "name": "models",
+  "method": "GET",
+  "http_status": 200,
+  "body": {
+    "data": [
+      {
+        "created": 0,
+        "id": "grok-3",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-3-mini",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-3-thinking",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4-thinking",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4-heavy",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4.1-mini",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4.1-fast",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4.1-expert",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4.1-thinking",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      },
+      {
+        "created": 0,
+        "id": "grok-4.20-beta",
+        "object": "model",
+        "owned_by": "grok2api@chenyme"
+      }
+    ],
+    "object": "list"
+  }
+}

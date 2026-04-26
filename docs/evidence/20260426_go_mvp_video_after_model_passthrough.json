@@ -1,0 +1,15 @@
+{
+  "captured_at": "2026-04-26T02:51:15Z",
+  "target": "http://127.0.0.1:18035/v1/videos",
+  "name": "video",
+  "method": "POST",
+  "http_status": 502,
+  "body": {
+    "error": {
+      "message": "AppChatReverse: Chat failed, 429",
+      "type": "server_error",
+      "param": null,
+      "code": "upstream_error"
+    }
+  }
+}

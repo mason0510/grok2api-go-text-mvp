@@ -64,10 +64,7 @@ func (c *Client) do(ctx context.Context, accountID, accessToken string, proxyURL
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	bearer := c.cfg.UpstreamAPIKey
-	if strings.TrimSpace(accessToken) != "" {
-		bearer = accessToken
-	}
+	bearer := c.resolveBearer(accessToken)
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
@@ -105,6 +102,18 @@ func (c *Client) do(ctx context.Context, accountID, accessToken string, proxyURL
 	return resp, nil
 }
 
+func (c *Client) resolveBearer(accessToken string) string {
+	// 生产上游有两类：一类接受每个账号自己的 token，另一类接受统一 API key。
+	// UPSTREAM_AUTH_MODE=config 用于代理到旧 Python/OpenAI-compatible 网关，避免把 Web token 误当 Bearer 发给网关导致 401。
+	if c.cfg.UpstreamAuthMode == "config" {
+		return c.cfg.UpstreamAPIKey
+	}
+	if strings.TrimSpace(accessToken) != "" {
+		return strings.TrimSpace(accessToken)
+	}
+	return c.cfg.UpstreamAPIKey
+}
+
 func (c *Client) clientForProxy(proxyURL *string) (*http.Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConns = 50
@@ -139,7 +148,8 @@ func TraceIDFromHeaders(header http.Header) string {
 }
 
 func FilterTextModels(body []byte, allow []string) []byte {
-	if len(body) == 0 {
+	if len(body) == 0 || len(allow) == 0 {
+		// 默认透传上游模型列表。Go MVP 已支持 /v1/videos，不能再把 grok-imagine-1.0-video 从 /v1/models 隐藏掉。
 		return body
 	}
 	var payload map[string]any
@@ -161,17 +171,9 @@ func FilterTextModels(body []byte, allow []string) []byte {
 			continue
 		}
 		id, _ := model["id"].(string)
-		idLower := strings.ToLower(id)
-		if len(allowSet) > 0 {
-			if _, exists := allowSet[id]; exists {
-				filtered = append(filtered, item)
-			}
-			continue
+		if _, exists := allowSet[id]; exists {
+			filtered = append(filtered, item)
 		}
-		if strings.Contains(idLower, "imagine") || strings.Contains(idLower, "image") || strings.Contains(idLower, "video") || strings.Contains(idLower, "audio") || strings.Contains(idLower, "voice") {
-			continue
-		}
-		filtered = append(filtered, item)
 	}
 	payload["data"] = filtered
 	encoded, err := json.Marshal(payload)

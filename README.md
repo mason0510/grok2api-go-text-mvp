@@ -40,7 +40,9 @@
 - `ADMIN_API_KEY`
 - `UPSTREAM_BASE_URL`
 - `UPSTREAM_API_KEY`
+- `UPSTREAM_AUTH_MODE=account|config`：`account` 使用账号池 token；`config` 强制使用统一上游 key，适合代理旧 Python/OpenAI-compatible 网关。
 - `UPSTREAM_VIDEOS_PATH=/v1/videos`
+- `ALLOWED_TEXT_MODELS`：可选模型 allowlist；留空时完整透传上游 `/v1/models`，包括 `grok-imagine-1.0-video`。
 
 ## 启动
 
