@@ -711,6 +711,8 @@ curl http://127.0.0.1:18035/v1/videos \
 
 关键点：`method_error=0`，说明这次不再是 Docker socket / helper 执行失败；429 是 Grok Web 真实业务返回。
 
+备注：当前视频调度只允许从 `video_capable=true AND video_suspect=false` 的账号里筛选；按本轮实测，实际只有 `ssosuper-01-arshtierardi83` 与 `ssosuper-05-gravoi.rokel62` 这 2 个账号进入视频候选池，其余 3 个 `ssoSuper` 账号已因真实 429 标记为 `video_suspect=true`，不得参与视频调度。
+
 证据：
 
 ```text
@@ -770,6 +772,7 @@ stream_interrupted=false
 
 - 用户纠偏成立：账号视频能力不能用网关 `API_KEY` 测，必须用账号自己的 `access_token + proxy_url`。
 - 已按正确链路重测并写库：`ssoSuper` 共 5 个账号，2 个 `video_capable=true`，3 个 `video_suspect=true`。
+- 视频候选池当前只应包含这 2 个有视频能力的账号：`ssosuper-01-arshtierardi83`、`ssosuper-05-gravoi.rokel62`。
 - `/v1/videos` 对外业务入口已回归通过：HTTP `200`，返回真实视频 URL。
 - `/v1/images/generations` 当前有效模型是 `grok-imagine-1.0`，不是 `grok-2-image`。
 - `/v1/chat/completions` 本轮返回的是 SSE chunk，内容正确；如果后续要求严格 OpenAI 非流式 JSON，需要另开兼容性修复项。

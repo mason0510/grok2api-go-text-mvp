@@ -623,6 +623,7 @@ curl -sS https://grok74.tap365.org/v1/videos \
 调度口径：
 
 - 视频生成只应选择 `video_capable=true AND video_suspect=false` 的账号；
+- 截至 2026-04-26 本轮 token+proxy 实测，当前只有 2 个账号允许进入视频调度候选：`ssosuper-01-arshtierardi83`、`ssosuper-05-gravoi.rokel62`；
 - `ssoSuper` 池不能天然等同于“视频可用池”；
 - 429、unsupported、quota 类返回应标记为 `video_suspect` 或临时隔离，避免继续参与视频调度。
 
@@ -763,6 +764,13 @@ curl -O https://grok74.tap365.org/v1/files/video/example.mp4
 | 池 | 探测口径 | 总数 | 可视频 | 可疑/隔离 | 方法错误 |
 |---|---|---:|---:|---:|---:|
 | `ssoSuper` | `account.access_token + account.proxy_url`，`grok-web-curl-cffi` | 5 | 2 | 3 | 0 |
+
+当前允许进入视频调度候选的账号备注：
+
+| 账号 | 状态 | 调度口径 |
+|---|---|---|
+| `ssosuper-01-arshtierardi83` | `video_capable=true` / `video_suspect=false` | 允许进入 `/v1/videos` 候选池 |
+| `ssosuper-05-gravoi.rokel62` | `video_capable=true` / `video_suspect=false` | 允许进入 `/v1/videos` 候选池 |
 
 账号探测证据：
 
