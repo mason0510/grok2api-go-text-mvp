@@ -41,7 +41,8 @@ func requestIDMiddleware(next http.Handler) http.Handler {
 			requestID = uuid.NewString()
 		}
 		w.Header().Set("X-Request-Id", requestID)
-		next.ServeHTTP(w, r.WithContext(withRequestID(r.Context(), requestID)))
+		ctx := withAuthAuditInfo(withRequestID(r.Context(), requestID))
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -57,6 +58,8 @@ func loggingMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
 			"status", recorder.status,
 			"latency_ms", time.Since(start).Milliseconds(),
 			"remote_addr", r.RemoteAddr,
+			"auth_key_name", authKeyNameFromContext(r.Context()),
+			"auth_key_source", authKeySourceFromContext(r.Context()),
 		)
 	})
 }

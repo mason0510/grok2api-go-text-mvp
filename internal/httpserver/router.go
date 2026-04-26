@@ -37,11 +37,11 @@ func NewRouter(cfg config.Config, logger *slog.Logger, repo *accounts.Repository
 	mux.HandleFunc("/readyz", r.handleReadyz)
 	mux.Handle("/metrics", promhttp.Handler())
 
-	mux.Handle("/v1/models", requireAPIKey("models", cfg, logger, http.HandlerFunc(r.handleModels)))
-	mux.Handle("/v1/chat/completions", requireAPIKey("chat_completions", cfg, logger, http.HandlerFunc(r.handleChatCompletions)))
-	mux.Handle("/v1/responses", requireAPIKey("responses", cfg, logger, http.HandlerFunc(r.handleResponses)))
-	mux.Handle("/v1/images/generations", requireAPIKey("images_generations", cfg, logger, http.HandlerFunc(r.handleImagesGenerations)))
-	mux.Handle("/v1/videos", requireAPIKey("videos", cfg, logger, http.HandlerFunc(r.handleVideos)))
+	mux.Handle("/v1/models", requireAPIKey("models", cfg, logger, redisClient, http.HandlerFunc(r.handleModels)))
+	mux.Handle("/v1/chat/completions", requireAPIKey("chat_completions", cfg, logger, redisClient, http.HandlerFunc(r.handleChatCompletions)))
+	mux.Handle("/v1/responses", requireAPIKey("responses", cfg, logger, redisClient, http.HandlerFunc(r.handleResponses)))
+	mux.Handle("/v1/images/generations", requireAPIKey("images_generations", cfg, logger, redisClient, http.HandlerFunc(r.handleImagesGenerations)))
+	mux.Handle("/v1/videos", requireAPIKey("videos", cfg, logger, redisClient, http.HandlerFunc(r.handleVideos)))
 	mux.Handle("/v1/admin/accounts", requireAdminAPIKey("admin_accounts", cfg, logger, http.HandlerFunc(r.handleAccounts)))
 	mux.Handle("/v1/admin/accounts/", requireAdminAPIKey("admin_accounts", cfg, logger, http.HandlerFunc(r.handleAccountByID)))
 

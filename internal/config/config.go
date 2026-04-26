@@ -1,12 +1,28 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 )
+
+type ProjectAPIKey struct {
+	Key      string `json:"key"`
+	Name     string `json:"name"`
+	Remark   string `json:"remark"`
+	Enabled  bool   `json:"enabled"`
+	RPMLimit int    `json:"rpm_limit"`
+}
+
+type APIKeyIdentity struct {
+	Name     string
+	Source   string
+	Remark   string
+	RPMLimit int
+}
 
 type Config struct {
 	AppEnv                   string
@@ -16,6 +32,8 @@ type Config struct {
 	DatabaseURL              string
 	RedisURL                 string
 	APIKeys                  []string
+	ProjectAPIKeys           []ProjectAPIKey
+	ProjectAPIKeyDefaultRPM  int
 	AdminAPIKey              string
 	UpstreamBaseURL          string
 	UpstreamAPIKey           string
@@ -44,6 +62,8 @@ func Load() (Config, error) {
 		DatabaseURL:              strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		RedisURL:                 strings.TrimSpace(os.Getenv("REDIS_URL")),
 		APIKeys:                  splitCSV(getenv("API_KEYS", getenv("API_KEY", ""))),
+		ProjectAPIKeys:           nil,
+		ProjectAPIKeyDefaultRPM:  getenvInt("PROJECT_API_KEY_DEFAULT_RPM", 60),
 		AdminAPIKey:              strings.TrimSpace(os.Getenv("ADMIN_API_KEY")),
 		UpstreamBaseURL:          strings.TrimRight(strings.TrimSpace(os.Getenv("UPSTREAM_BASE_URL")), "/"),
 		UpstreamAPIKey:           strings.TrimSpace(os.Getenv("UPSTREAM_API_KEY")),
@@ -72,6 +92,11 @@ func Load() (Config, error) {
 	if cfg.UpstreamBaseURL == "" {
 		return Config{}, errors.New("缺少 UPSTREAM_BASE_URL")
 	}
+	projectAPIKeys, err := parseProjectAPIKeys(os.Getenv("PROJECT_API_KEYS"))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.ProjectAPIKeys = projectAPIKeys
 	switch cfg.UpstreamAuthMode {
 	case "account", "config":
 	default:
@@ -83,8 +108,14 @@ func Load() (Config, error) {
 	if len(cfg.VideoAllowedAccountNames) == 0 {
 		return Config{}, errors.New("缺少 VIDEO_ALLOWED_ACCOUNT_NAMES，视频账号调度必须显式限定 allowlist")
 	}
-	if len(cfg.APIKeys) == 0 {
-		return Config{}, errors.New("缺少 API_KEY 或 API_KEYS")
+	if len(cfg.APIKeys) == 0 && len(cfg.ProjectAPIKeys) == 0 {
+		return Config{}, errors.New("缺少 API_KEY/API_KEYS 或 PROJECT_API_KEYS")
+	}
+	if cfg.ProjectAPIKeyDefaultRPM < 0 {
+		return Config{}, errors.New("PROJECT_API_KEY_DEFAULT_RPM 不能为负数")
+	}
+	if err := validateProjectAPIKeys(cfg.ProjectAPIKeys); err != nil {
+		return Config{}, err
 	}
 	if cfg.AdminAPIKey == "" {
 		return Config{}, errors.New("缺少 ADMIN_API_KEY")
@@ -97,12 +128,43 @@ func (c Config) ListenAddress() string {
 }
 
 func (c Config) IsAllowedAPIKey(key string) bool {
+	_, ok := c.ResolveAPIKey(key)
+	return ok
+}
+
+func (c Config) ResolveAPIKey(key string) (APIKeyIdentity, bool) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return APIKeyIdentity{}, false
+	}
 	for _, item := range c.APIKeys {
 		if item == key {
-			return true
+			return APIKeyIdentity{
+				Name:     "legacy",
+				Source:   "legacy",
+				Remark:   "兼容旧 API_KEY/API_KEYS",
+				RPMLimit: 0,
+			}, true
 		}
 	}
-	return false
+	for _, item := range c.ProjectAPIKeys {
+		if !item.Enabled {
+			continue
+		}
+		if item.Key == key {
+			rpmLimit := item.RPMLimit
+			if rpmLimit <= 0 {
+				rpmLimit = c.ProjectAPIKeyDefaultRPM
+			}
+			return APIKeyIdentity{
+				Name:     item.Name,
+				Source:   "project",
+				Remark:   item.Remark,
+				RPMLimit: rpmLimit,
+			}, true
+		}
+	}
+	return APIKeyIdentity{}, false
 }
 
 func getenv(key, fallback string) string {
@@ -161,4 +223,48 @@ func splitCSV(value string) []string {
 		}
 	}
 	return result
+}
+
+func parseProjectAPIKeys(raw string) ([]ProjectAPIKey, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	var items []ProjectAPIKey
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		return nil, errors.New("PROJECT_API_KEYS 不是合法 JSON: " + err.Error())
+	}
+	for i := range items {
+		items[i].Key = strings.TrimSpace(items[i].Key)
+		items[i].Name = strings.TrimSpace(items[i].Name)
+		items[i].Remark = strings.TrimSpace(items[i].Remark)
+	}
+	return items, nil
+}
+
+func validateProjectAPIKeys(items []ProjectAPIKey) error {
+	seenName := map[string]struct{}{}
+	seenKey := map[string]struct{}{}
+	for _, item := range items {
+		item.Key = strings.TrimSpace(item.Key)
+		item.Name = strings.TrimSpace(item.Name)
+		if item.Key == "" {
+			return errors.New("PROJECT_API_KEYS 存在空 key")
+		}
+		if item.Name == "" {
+			return errors.New("PROJECT_API_KEYS 存在空 name")
+		}
+		if item.RPMLimit < 0 {
+			return errors.New("PROJECT_API_KEYS 的 rpm_limit 不能为负数")
+		}
+		if _, ok := seenKey[item.Key]; ok {
+			return errors.New("PROJECT_API_KEYS 存在重复 key")
+		}
+		if _, ok := seenName[item.Name]; ok {
+			return errors.New("PROJECT_API_KEYS 存在重复 name")
+		}
+		seenKey[item.Key] = struct{}{}
+		seenName[item.Name] = struct{}{}
+	}
+	return nil
 }
